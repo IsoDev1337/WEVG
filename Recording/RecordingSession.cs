@@ -34,6 +34,7 @@ public sealed class RecordingSession
         string ffmpegPath,
         string outputPath,
         IProgress<(double Fraction, string Status)> progress,
+        IProgress<ImageSource>? preview,
         CancellationToken ct)
     {
         _we = we;
@@ -148,6 +149,7 @@ public sealed class RecordingSession
                         var token = pump.Token;
                         double frameMs = 1000.0 / settings.Fps;
                         bool behindWarned = false;
+                        double lastPreviewMs = -1000;
 
                         for (long i = 0; i < totalFrames; i++)
                         {
@@ -155,6 +157,15 @@ public sealed class RecordingSession
 
                             if (!spare.TryTake(out var buf)) buf = new byte[frameBytes];
                             capture.TryCopyLatest(buf); // no new frame -> repeat the last one
+
+                            // Live preview: downscaled snapshot ~5×/s so the user can SEE
+                            // what's being recorded and cancel early if it's not reacting.
+                            if (preview != null && clock.Elapsed.TotalMilliseconds - lastPreviewMs >= 200)
+                            {
+                                lastPreviewMs = clock.Elapsed.TotalMilliseconds;
+                                preview.Report(BuildPreview(buf, capture.Width, capture.Height, capture.Stride));
+                            }
+
                             queue.Add(buf, token);      // blocks only if the encoder is truly saturated
 
                             double aheadMs = (i + 1) * frameMs - clock.Elapsed.TotalMilliseconds;
@@ -304,6 +315,34 @@ public sealed class RecordingSession
         NativeMethods.SetWindowPos(_hwnd, IntPtr.Zero, posX, posY, width, height,
             NativeMethods.SWP_NOZORDER | NativeMethods.SWP_FRAMECHANGED);
         await Task.Delay(400, ct); // let the render settle
+    }
+
+    /// <summary>
+    /// Builds a small frozen thumbnail (nearest-neighbor downscale) from a BGRA frame,
+    /// cheap enough to run several times a second for the live preview.
+    /// </summary>
+    private static ImageSource BuildPreview(byte[] bgra, int width, int height, int stride)
+    {
+        const int tw = 360;
+        int th = Math.Max(1, (int)((long)height * tw / width));
+        var dst = new byte[tw * th * 4];
+        for (int y = 0; y < th; y++)
+        {
+            int srow = (y * height / th) * stride;
+            int drow = y * tw * 4;
+            for (int x = 0; x < tw; x++)
+            {
+                int si = srow + (x * width / tw) * 4;
+                int di = drow + x * 4;
+                dst[di] = bgra[si];
+                dst[di + 1] = bgra[si + 1];
+                dst[di + 2] = bgra[si + 2];
+                dst[di + 3] = bgra[si + 3];
+            }
+        }
+        var bmp = BitmapSource.Create(tw, th, 96, 96, PixelFormats.Bgra32, null, dst, tw * 4);
+        bmp.Freeze();
+        return bmp;
     }
 
     /// <summary>

@@ -2,6 +2,7 @@ using System.Diagnostics;
 using System.IO;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using Microsoft.Win32;
 using NAudio.CoreAudioApi;
@@ -361,12 +362,15 @@ public partial class MainWindow : Window
         _cts = new CancellationTokenSource();
         GenerateButton.Content = "Cancel";
         SetInputsEnabled(false);
+        LivePreviewImage.Source = null;
+        LivePreviewPanel.Visibility = Visibility.Visible;
 
         var progress = new Progress<(double Fraction, string Status)>(p =>
         {
             Progress.Value = p.Fraction;
             StatusText.Text = p.Status;
         });
+        var previewProgress = new Progress<ImageSource>(img => LivePreviewImage.Source = img);
 
         try
         {
@@ -385,7 +389,7 @@ public partial class MainWindow : Window
             var session = new RecordingSession();
             await session.RunAsync(
                 _install, _wallpaper.ProjectJsonPath, AudioPathBox.Text,
-                settings, _ffmpegPath!, outputPath, progress, _cts.Token);
+                settings, _ffmpegPath!, outputPath, progress, previewProgress, _cts.Token);
 
             StatusText.Text = $"✔ Exported: {outputPath}";
             string msg = Path.GetFileName(outputPath);
@@ -410,6 +414,8 @@ public partial class MainWindow : Window
             GenerateButton.Content = "Generate visualizer";
             SetInputsEnabled(true);
             Progress.Value = 0;
+            LivePreviewPanel.Visibility = Visibility.Collapsed;
+            LivePreviewImage.Source = null;
         }
     }
 

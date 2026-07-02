@@ -193,6 +193,19 @@
             </StackPanel>
         </Border>
 
+        <!-- Live preview during recording -->
+        <Border x:Name="LivePreviewPanel" Visibility="Collapsed" Background="#FF1A1A22"
+                CornerRadius="8" Padding="10" Margin="0,14,0,0">
+            <StackPanel>
+                <TextBlock Text="Live preview — what's being recorded" Foreground="#FF9A9AB0" Margin="0,0,0,6"/>
+                <Border CornerRadius="4" Background="#FF0C0C12" ClipToBounds="True" HorizontalAlignment="Left">
+                    <Image x:Name="LivePreviewImage" MaxHeight="150" Stretch="Uniform"/>
+                </Border>
+                <TextBlock Foreground="#FF6E6E85" FontSize="11" Margin="0,6,0,0"
+                           Text="If it looks frozen or isn't reacting to the music, press Cancel — no need to wait for the whole export."/>
+            </StackPanel>
+        </Border>
+
         <ProgressBar x:Name="Progress" Height="8" Margin="0,14,0,6" Minimum="0" Maximum="1"/>
         <TextBlock x:Name="StatusText" Foreground="#FF9A9AB0" TextWrapping="Wrap"/>
     </StackPanel>
