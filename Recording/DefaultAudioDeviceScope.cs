@@ -13,14 +13,22 @@ internal sealed class DefaultAudioDeviceScope : IDisposable
 {
     private readonly string? _previousId;
 
+    /// <summary>
+    /// True if the system default render device is now the requested one (or already
+    /// was). If false, the switch was refused and Wallpaper Engine won't hear the song
+    /// on that device — the caller should fall back to the real default.
+    /// </summary>
+    public bool Switched { get; }
+
     public DefaultAudioDeviceScope(string newDeviceId)
     {
         using var devices = new MMDeviceEnumerator();
         string currentId = devices.GetDefaultAudioEndpoint(DataFlow.Render, Role.Multimedia).ID;
-        if (currentId == newDeviceId) return; // nothing to switch
+        if (currentId == newDeviceId) { Switched = true; return; } // nothing to switch
 
         _previousId = currentId;
         SetDefault(newDeviceId);
+        Switched = IsDefault(newDeviceId);
     }
 
     public void Dispose()
@@ -29,10 +37,22 @@ internal sealed class DefaultAudioDeviceScope : IDisposable
         try { SetDefault(_previousId); } catch { /* best effort: never break cleanup */ }
     }
 
+    private static bool IsDefault(string deviceId)
+    {
+        try
+        {
+            using var devices = new MMDeviceEnumerator();
+            return devices.GetDefaultAudioEndpoint(DataFlow.Render, Role.Multimedia).ID == deviceId;
+        }
+        catch { return false; }
+    }
+
     private static void SetDefault(string deviceId)
     {
         var policy = (IPolicyConfig)new PolicyConfigClient();
+        // Cover every role so WE follows the switch whichever one it tracks.
         policy.SetDefaultEndpoint(deviceId, ERole.Console);
         policy.SetDefaultEndpoint(deviceId, ERole.Multimedia);
+        policy.SetDefaultEndpoint(deviceId, ERole.Communications);
     }
 }

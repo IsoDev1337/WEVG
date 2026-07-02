@@ -77,7 +77,7 @@
                       ToolTip="If the wallpaper doesn't react, make sure Wallpaper Engine's audio device is set to 'Default' in WE's settings."/>
         </DockPanel>
         <TextBlock Foreground="#FF6E6E85" FontSize="11" TextWrapping="Wrap" Margin="0,0,0,14"
-                   Text="The song must play — the wallpaper reacts to real playback. To record in silence, pick an output you can't hear (e.g. a monitor without speakers): your other apps keep playing where they are, and everything is restored when done. The video gets the original audio file either way."/>
+                   Text="The song must play — the wallpaper reacts to whatever it hears. To record in silence, pick an output you can't hear (e.g. a monitor without speakers); other apps keep playing where they are, and everything is restored when done. For this to work, set Wallpaper Engine's audio device to &quot;Default&quot; (its Settings → General → Audio) — otherwise WEVG falls back to your normal output. Note: any other sound playing on that device also shows up in the visuals (not in the exported audio, which is always your original file)."/>
 
         <!-- Quality settings -->
         <Expander Header="Quality settings" Foreground="#FFE8E8F0" IsExpanded="False" Margin="0,0,0,14">
@@ -87,7 +87,6 @@
                     <ColumnDefinition Width="*"/>
                 </Grid.ColumnDefinitions>
                 <Grid.RowDefinitions>
-                    <RowDefinition Height="Auto"/>
                     <RowDefinition Height="Auto"/>
                     <RowDefinition Height="Auto"/>
                     <RowDefinition Height="Auto"/>
@@ -137,19 +136,20 @@
                     <ComboBoxItem Content="Lossless: FLAC / direct copy → .mkv" Tag="Lossless"/>
                 </ComboBox>
 
-                <TextBlock Grid.Row="5" Text="Output folder" Style="{StaticResource FieldLabel}"/>
-                <DockPanel Grid.Row="5" Grid.Column="1">
-                    <Button DockPanel.Dock="Right" Content="..." Margin="8,0,0,0" Click="BrowseOutput_Click"/>
-                    <TextBox x:Name="OutputDirBox" IsReadOnly="True"/>
-                </DockPanel>
-
-                <Border Grid.Row="6" Grid.ColumnSpan="2" Background="#FF181820" CornerRadius="6"
+                <Border Grid.Row="5" Grid.ColumnSpan="2" Background="#FF181820" CornerRadius="6"
                         Padding="10" Margin="0,12,0,0">
                     <TextBlock Foreground="#FF8A8AA0" FontSize="11" TextWrapping="Wrap"
                                Text="💡 What to pick:&#10;&#10;• Resolution — your screen's or lower; 1080p is the standard for YouTube/socials. 4K only on a powerful PC.&#10;• FPS — 60 for smooth visualizers (recommended); 30 halves the workload and file size.&#10;• Encoder — x264 (CPU) gives the best quality per MB but is demanding at 1080p/60 and above. If the video stutters or you see the 'can't keep up' warning, switch to your GPU: NVENC (NVIDIA), Quick Sync (Intel) or AMF (AMD) — they encode almost for free. The best one available is auto-selected at startup.&#10;• Quality (CRF) — 16 is the sweet spot (visually identical to the source). 0 = lossless but huge files. 20–23 for lighter files.&#10;• Audio — AAC 320 kbps (.mp4): plays everywhere (YouTube, WhatsApp, phones). Lossless (.mkv): bit-exact copy of your file, ideal for editing later. Volume is EXACTLY that of the original file in both."/>
                 </Border>
             </Grid>
         </Expander>
+
+        <!-- Output folder -->
+        <TextBlock Text="Save videos and covers to" Foreground="#FF9A9AB0" Margin="0,0,0,4"/>
+        <DockPanel Margin="0,0,0,14">
+            <Button DockPanel.Dock="Right" Content="Change..." Margin="8,0,0,0" Click="BrowseOutput_Click"/>
+            <TextBox x:Name="OutputDirBox" IsReadOnly="True"/>
+        </DockPanel>
 
         <!-- Recording options -->
         <CheckBox x:Name="HideWindowCheck" IsChecked="True" Margin="0,0,0,6"

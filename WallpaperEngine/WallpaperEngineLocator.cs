@@ -56,6 +56,40 @@ public static class WallpaperEngineLocator
         => GetCurrentWallpapers(install).FirstOrDefault().ProjectJsonPath;
 
     /// <summary>
+    /// Every installed wallpaper (Workshop subscriptions across all Steam libraries +
+    /// the user's own "myprojects"), read for title/preview/type, sorted by title.
+    /// Lets the UI show a visual picker instead of browsing numbered folders.
+    /// </summary>
+    public static List<WallpaperInfo> EnumerateInstalledWallpapers(WallpaperEngineInstall install)
+    {
+        var roots = new List<string>();
+        foreach (var lib in GetSteamLibraries())
+        {
+            var workshop = Path.Combine(lib, "steamapps", "workshop", "content", "431960");
+            if (Directory.Exists(workshop)) roots.Add(workshop);
+        }
+        var mine = Path.Combine(install.InstallDir, "projects", "myprojects");
+        if (Directory.Exists(mine)) roots.Add(mine);
+
+        var list = new List<WallpaperInfo>();
+        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var root in roots)
+        {
+            IEnumerable<string> subdirs;
+            try { subdirs = Directory.EnumerateDirectories(root); }
+            catch { continue; }
+
+            foreach (var sub in subdirs)
+            {
+                var pj = Path.Combine(sub, "project.json");
+                if (!File.Exists(pj) || !seen.Add(pj)) continue;
+                try { list.Add(ReadProjectInfo(pj)); } catch { /* skip unreadable */ }
+            }
+        }
+        return list.OrderBy(w => w.Title, StringComparer.OrdinalIgnoreCase).ToList();
+    }
+
+    /// <summary>
     /// Current wallpaper per monitor, from WE's config.json. The schema varies across
     /// versions, so "selectedwallpapers" → "MonitorN" → "file" is searched recursively —
     /// but the "wallpaperconfigrecent" history block is skipped so only what is actually

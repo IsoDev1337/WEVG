@@ -23,6 +23,9 @@ public sealed class RecordingSession
     private IntPtr _hwnd;
     private List<(int MonitorIndex, string ProjectJsonPath)> _desktopWallpapers = new();
 
+    /// <summary>Non-null after a run if something noteworthy happened (e.g. audio fallback).</summary>
+    public string? Warning { get; private set; }
+
     public async Task RunAsync(
         WallpaperEngineInstall we,
         string projectJsonPath,
@@ -50,13 +53,31 @@ public sealed class RecordingSession
             //    default device at the moment the wallpaper window is created, so the
             //    switch must already be in effect when the window opens — switching
             //    afterwards leaves the wallpaper listening to the old device (no reaction).
-            if (settings.PlaybackDeviceId != null)
+            string? playDeviceId = settings.PlaybackDeviceId;
+            if (playDeviceId != null)
             {
                 // Pin the apps currently playing to the user's REAL device first, so
                 // they keep sounding there when the default flips to the silent one.
                 keepApps = new KeepAppsAudibleScope();
-                audioRoute = new DefaultAudioDeviceScope(settings.PlaybackDeviceId);
-                await Task.Delay(300, ct); // let Windows propagate the device change
+                audioRoute = new DefaultAudioDeviceScope(playDeviceId);
+
+                if (audioRoute.Switched)
+                {
+                    await Task.Delay(300, ct); // let Windows propagate the device change
+                }
+                else
+                {
+                    // The system refused the default-device switch, so Wallpaper Engine
+                    // would keep listening to the old device and the song there would be
+                    // inaudible to it. Fall back to the REAL default: the wallpaper reacts
+                    // (audible), which beats a silent, motionless video.
+                    audioRoute.Dispose(); audioRoute = null;
+                    keepApps.Dispose(); keepApps = null;
+                    playDeviceId = null;
+                    Warning = "Couldn't switch to the chosen audio output, so the song played on your " +
+                              "default device (you heard it). Tip: set Wallpaper Engine's audio device " +
+                              "to \"Default\" in its settings for silent recording to work.";
+                }
             }
 
             // 1-2. Open the wallpaper in its own borderless window (hidden off-screen).
@@ -77,7 +98,7 @@ public sealed class RecordingSession
 
             // 4. The song's duration fixes the video's total frame count, so audio and
             //    video always end up exactly the same length.
-            audio = new AudioPlayer(audioPath, settings.PlaybackDeviceId);
+            audio = new AudioPlayer(audioPath, playDeviceId);
             long totalFrames = (long)Math.Ceiling(audio.Duration.TotalSeconds * settings.Fps);
             ffmpeg.Start(ffmpegPath, settings, audioPath, outputPath, capture.Width, capture.Height);
 
@@ -268,8 +289,19 @@ public sealed class RecordingSession
 
         NativeMethods.SetWindowLongPtr(_hwnd, NativeMethods.GWL_STYLE,
             new IntPtr(NativeMethods.WS_POPUP | NativeMethods.WS_VISIBLE));
-        int posX = hide ? -width - 200 : 0;
-        NativeMethods.SetWindowPos(_hwnd, IntPtr.Zero, posX, 0, width, height,
+
+        // Hide the window fully BELOW the whole virtual desktop (all monitors combined),
+        // not just left of the primary — otherwise a monitor placed to the left/top would
+        // display the "off-screen" window. DWM still composes it there for the capture.
+        int posX = 0, posY = 0;
+        if (hide)
+        {
+            posX = NativeMethods.GetSystemMetrics(NativeMethods.SM_XVIRTUALSCREEN);
+            int vTop = NativeMethods.GetSystemMetrics(NativeMethods.SM_YVIRTUALSCREEN);
+            int vHeight = NativeMethods.GetSystemMetrics(NativeMethods.SM_CYVIRTUALSCREEN);
+            posY = vTop + vHeight + 8; // one past the bottom-most pixel of every monitor
+        }
+        NativeMethods.SetWindowPos(_hwnd, IntPtr.Zero, posX, posY, width, height,
             NativeMethods.SWP_NOZORDER | NativeMethods.SWP_FRAMECHANGED);
         await Task.Delay(400, ct); // let the render settle
     }

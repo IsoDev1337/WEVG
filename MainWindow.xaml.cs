@@ -203,6 +203,20 @@ public partial class MainWindow : Window
 
     private void BrowseWallpaper_Click(object sender, RoutedEventArgs e)
     {
+        // Visual picker with thumbnails when we can enumerate installed wallpapers.
+        if (_install != null)
+        {
+            var wallpapers = WallpaperEngineLocator.EnumerateInstalledWallpapers(_install);
+            if (wallpapers.Count > 0)
+            {
+                var picker = new WallpaperPickerDialog(wallpapers) { Owner = this };
+                if (picker.ShowDialog() == true && picker.Selected != null)
+                    SetWallpaper(picker.Selected);
+                return;
+            }
+        }
+
+        // Fallback: browse for a project.json by hand.
         var dlg = new OpenFileDialog
         {
             Filter = "Wallpaper Engine project|project.json",
@@ -368,12 +382,15 @@ public partial class MainWindow : Window
                 }
             }
 
-            await new RecordingSession().RunAsync(
+            var session = new RecordingSession();
+            await session.RunAsync(
                 _install, _wallpaper.ProjectJsonPath, AudioPathBox.Text,
                 settings, _ffmpegPath!, outputPath, progress, _cts.Token);
 
             StatusText.Text = $"✔ Exported: {outputPath}";
-            if (ResultDialog.Show(this, "Video exported", Path.GetFileName(outputPath), "Open folder"))
+            string msg = Path.GetFileName(outputPath);
+            if (session.Warning != null) msg += $"\n\n⚠ {session.Warning}";
+            if (ResultDialog.Show(this, "Video exported", msg, "Open folder"))
                 Process.Start("explorer.exe", $"/select,\"{outputPath}\"");
         }
         catch (OperationCanceledException)
