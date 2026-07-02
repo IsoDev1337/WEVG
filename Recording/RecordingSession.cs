@@ -202,16 +202,21 @@ public sealed class RecordingSession
             }
 
             await writer;
-            ct.ThrowIfCancellationRequested(); // user cancellation wins
             if (writerError != null)
                 throw writerError as IOException != null
                     ? new InvalidOperationException("FFmpeg closed the pipe:\n" + ffmpeg.TailLog(15))
                     : writerError;
 
-            // 6. Closing stdin makes FFmpeg finalize the container; -shortest trims to the audio.
-            progress.Report((1, "Finalizing file..."));
+            // 6. Closing stdin makes FFmpeg finalize the container; -shortest trims to the
+            //    captured length. We do this even on cancel, so a kept partial file is a
+            //    real, playable video (not a truncated mp4 with no moov atom).
+            bool canceled = ct.IsCancellationRequested;
+            progress.Report((1, canceled ? "Finishing the partial file..." : "Finalizing file..."));
             audio.Stop();
             int exitCode = ffmpeg.Finish(TimeSpan.FromMinutes(2));
+
+            if (canceled)
+                throw new OperationCanceledException(ct); // file is finalized; caller decides keep/delete
             if (exitCode != 0)
                 throw new InvalidOperationException("FFmpeg exited with an error:\n" + ffmpeg.TailLog(15));
 

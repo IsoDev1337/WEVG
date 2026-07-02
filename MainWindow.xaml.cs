@@ -23,8 +23,15 @@ public partial class MainWindow : Window
     private bool _applyingPrefs;     // suppresses SelectionChanged while loading prefs
     private bool _encoderUserSet;    // true once the user (or saved prefs) picked an encoder
     private bool _downloadingFfmpeg; // guards against re-entrant ffmpeg downloads
+    private readonly Dictionary<string, bool> _encoderProbe = new(); // per-session encoder×resolution results
 
-    public MainWindow() => InitializeComponent();
+    public MainWindow()
+    {
+        InitializeComponent();
+        // Never grow taller than the screen: content past this scrolls instead of
+        // being cut off the bottom (small laptops, scaled displays).
+        MaxHeight = SystemParameters.WorkArea.Height;
+    }
 
     private void Window_Loaded(object sender, RoutedEventArgs e)
     {
@@ -376,10 +383,17 @@ public partial class MainWindow : Window
         {
             // Preflight: confirm the chosen encoder works at this exact resolution
             // (some GPUs reject 4K, old drivers fail, etc.) — fall back to x264.
+            // Cached per encoder×resolution so repeat exports don't re-probe (~1s each).
             if (settings.Encoder != VideoEncoder.X264)
             {
-                StatusText.Text = "Checking encoder...";
-                if (!await FfmpegRecorder.CanEncodeAsync(_ffmpegPath!, settings.Encoder, settings.Width, settings.Height))
+                string key = $"{settings.Encoder}-{settings.Width}x{settings.Height}";
+                if (!_encoderProbe.TryGetValue(key, out bool works))
+                {
+                    StatusText.Text = "Checking encoder...";
+                    works = await FfmpegRecorder.CanEncodeAsync(_ffmpegPath!, settings.Encoder, settings.Width, settings.Height);
+                    _encoderProbe[key] = works;
+                }
+                if (!works)
                 {
                     settings.Encoder = VideoEncoder.X264;
                     StatusText.Text = $"⚠ The selected GPU encoder failed at {settings.Width}×{settings.Height} — using x264 instead.";
@@ -400,7 +414,15 @@ public partial class MainWindow : Window
         catch (OperationCanceledException)
         {
             StatusText.Text = "Canceled.";
-            try { File.Delete(outputPath); } catch { }
+            // Only when the user cancels: offer to keep the part recorded so far.
+            if (File.Exists(outputPath))
+            {
+                bool keep = ResultDialog.Show(this, "Recording canceled",
+                    $"Keep the part recorded so far?\n\n{Path.GetFileName(outputPath)}",
+                    "Keep", "Delete");
+                if (keep) StatusText.Text = $"✔ Partial video kept: {outputPath}";
+                else { try { File.Delete(outputPath); } catch { } }
+            }
         }
         catch (Exception ex)
         {

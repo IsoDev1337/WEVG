@@ -45,6 +45,10 @@ It always crops the **largest area** of the chosen ratio from the center of the 
 
 ## Options
 
+- **Resolutions for every platform** — horizontal (4K / QHD / Full HD / HD, 16:9) plus vertical and square presets for socials: 1080×1920 (9:16 Reels/TikTok/Stories), 1080×1350 (4:5 Instagram), 1080×1080 (1:1) and 720×1280.
+- **Live preview** — a thumbnail of exactly what's being captured, updated several times a second, so you can tell at a glance whether the wallpaper is reacting and cancel early if not — no need to wait out a whole export.
+- **Visual wallpaper picker** — a searchable, thumbnailed list of every installed wallpaper (Workshop + your own projects), instead of browsing numbered folders.
+- **Cancel keeps your work** — cancelling finalizes the partial video and asks whether to keep or delete it.
 - **Playback device selector** — the song must play for audio-reactive wallpapers to react, but it doesn't have to be heard: pick an output with nothing connected (e.g. a monitor's HDMI output) and the app temporarily makes it the system default, restoring yours when done. The switch happens *before* the wallpaper window opens, which is when WE hooks its audio capture. If the wallpaper doesn't react, set Wallpaper Engine's audio device to "Default" in WE's settings.
 - **Your audio keeps playing** — apps that are playing when the recording starts (Spotify, browser...) are automatically pinned to your real device (the same per-app routing as Windows' Volume mixer) so they aren't dragged to the silent output; the pins are removed when the recording ends.
 - **Hide the wallpaper window while recording** — keeps the recording window off-screen. If the result stutters or barely reacts to the music, untick it: some systems throttle the rendering of off-screen windows.

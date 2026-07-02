@@ -3,7 +3,7 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         Title="WEVG"
         Icon="assets/logo.ico"
-        Width="620" SizeToContent="Height" ResizeMode="CanMinimize"
+        Width="680" SizeToContent="Height" ResizeMode="CanMinimize"
         Background="#FF15151B" Foreground="#FFE8E8F0"
         FontFamily="Segoe UI" FontSize="13"
         Loaded="Window_Loaded" Closing="Window_Closing">
@@ -32,6 +32,7 @@
         </Style>
     </Window.Resources>
 
+    <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
     <StackPanel Margin="20">
 
         <!-- Header: logo + Wallpaper Engine status -->
@@ -97,11 +98,14 @@
 
                 <TextBlock Grid.Row="0" Text="Resolution" Style="{StaticResource FieldLabel}"/>
                 <ComboBox x:Name="ResolutionCombo" Grid.Row="0" Grid.Column="1" Margin="0,0,0,10" SelectedIndex="2">
-                    <ComboBoxItem Content="3840 × 2160 (4K)" Tag="3840x2160"/>
-                    <ComboBoxItem Content="2560 × 1440 (QHD)" Tag="2560x1440"/>
-                    <ComboBoxItem Content="1920 × 1080 (Full HD)" Tag="1920x1080"/>
-                    <ComboBoxItem Content="1280 × 720 (HD)" Tag="1280x720"/>
-                    <ComboBoxItem Content="1080 × 1920 (vertical)" Tag="1080x1920"/>
+                    <ComboBoxItem Content="Horizontal — 3840 × 2160 · 4K (16:9)" Tag="3840x2160"/>
+                    <ComboBoxItem Content="Horizontal — 2560 × 1440 · QHD (16:9)" Tag="2560x1440"/>
+                    <ComboBoxItem Content="Horizontal — 1920 × 1080 · Full HD (16:9)" Tag="1920x1080"/>
+                    <ComboBoxItem Content="Horizontal — 1280 × 720 · HD (16:9)" Tag="1280x720"/>
+                    <ComboBoxItem Content="Vertical — 1080 × 1920 · Reels / TikTok / Stories (9:16)" Tag="1080x1920"/>
+                    <ComboBoxItem Content="Vertical — 1080 × 1350 · Instagram post (4:5)" Tag="1080x1350"/>
+                    <ComboBoxItem Content="Square — 1080 × 1080 · Instagram / feed (1:1)" Tag="1080x1080"/>
+                    <ComboBoxItem Content="Vertical — 720 × 1280 · lighter (9:16)" Tag="720x1280"/>
                 </ComboBox>
 
                 <TextBlock Grid.Row="1" Text="FPS" Style="{StaticResource FieldLabel}"/>
@@ -209,4 +213,5 @@
         <ProgressBar x:Name="Progress" Height="8" Margin="0,14,0,6" Minimum="0" Maximum="1"/>
         <TextBlock x:Name="StatusText" Foreground="#FF9A9AB0" TextWrapping="Wrap"/>
     </StackPanel>
+    </ScrollViewer>
 </Window>
