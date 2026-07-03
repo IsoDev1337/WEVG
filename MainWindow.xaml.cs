@@ -273,6 +273,16 @@ public partial class MainWindow : Window
         QualityValueText.Text = $"{v} — {desc}";
     }
 
+    private void QualityInfo_Click(object sender, RoutedEventArgs e)
+    {
+        ResultDialog.Show(this, "Quality & output — what to pick",
+            "• Resolution — your screen's or lower; 1080p is the standard for YouTube and socials, 4K only on a powerful PC. The vertical and square presets are sized for Reels, TikTok, Stories and Instagram.\n\n" +
+            "• FPS — 60 for smooth visualizers (recommended); 30 halves the workload and the file size.\n\n" +
+            "• Encoder — x264 (CPU) gives the best quality per MB but is demanding at 1080p/60 and above. If the video stutters or you see the 'can't keep up' warning, switch to your GPU: NVENC (NVIDIA), Quick Sync (Intel) or AMF (AMD) — they encode almost for free. The best one available is auto-selected at startup.\n\n" +
+            "• Quality (CRF/CQ) — lower is better. 16 is the sweet spot (visually identical to the source), 0 = lossless but huge files, 20–23 = lighter files.\n\n" +
+            "• Audio — AAC 320 kbps (.mp4) plays everywhere (YouTube, WhatsApp, phones). Lossless (.mkv) is a bit-exact copy of your file, ideal for editing later. The volume is exactly that of your original file in both.");
+    }
+
     private VisualizerSettings ReadSettings()
     {
         var res = ((ComboBoxItem)ResolutionCombo.SelectedItem).Tag!.ToString()!.Split('x');

@@ -14,7 +14,7 @@
     <ApplicationIcon>assets\logo.ico</ApplicationIcon>
     <!-- Bundle WPF native libs into the single-file exe so it's truly standalone -->
     <IncludeNativeLibrariesForSelfExtract>true</IncludeNativeLibrariesForSelfExtract>
-    <Version>2.1.0</Version>
+    <Version>2.1.1</Version>
     <!-- Allows building the Windows TFM from Linux/macOS too (CI) -->
     <EnableWindowsTargeting>true</EnableWindowsTargeting>
   </PropertyGroup>
