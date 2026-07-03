@@ -3,7 +3,7 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         Title="WEVG"
         Icon="assets/logo.ico"
-        Width="680" SizeToContent="Height" ResizeMode="CanMinimize"
+        Width="900" SizeToContent="Height" ResizeMode="CanMinimize"
         Background="#FF15151B" Foreground="#FFE8E8F0"
         FontFamily="Segoe UI" FontSize="13"
         Loaded="Window_Loaded" Closing="Window_Closing">
@@ -23,195 +23,257 @@
             <Setter Property="VerticalContentAlignment" Value="Center"/>
         </Style>
         <Style TargetType="{x:Type CheckBox}">
-            <Setter Property="Foreground" Value="#FF9A9AB0"/>
+            <Setter Property="Foreground" Value="#FFC8C8D6"/>
+            <Setter Property="Margin" Value="0,0,0,8"/>
+        </Style>
+        <Style TargetType="{x:Type ComboBox}">
+            <Setter Property="Padding" Value="6,4"/>
+        </Style>
+        <!-- Section card -->
+        <Style x:Key="Card" TargetType="{x:Type Border}">
+            <Setter Property="Background" Value="#FF1B1B23"/>
+            <Setter Property="CornerRadius" Value="10"/>
+            <Setter Property="Padding" Value="14"/>
+            <Setter Property="Margin" Value="0,0,0,14"/>
+        </Style>
+        <Style x:Key="SectionTitle" TargetType="{x:Type TextBlock}">
+            <Setter Property="Foreground" Value="#FFF2F2F7"/>
+            <Setter Property="FontWeight" Value="SemiBold"/>
+            <Setter Property="FontSize" Value="14"/>
+            <Setter Property="Margin" Value="0,0,0,12"/>
         </Style>
         <Style x:Key="FieldLabel" TargetType="{x:Type TextBlock}">
             <Setter Property="Foreground" Value="#FF9A9AB0"/>
             <Setter Property="VerticalAlignment" Value="Center"/>
             <Setter Property="Margin" Value="0,0,12,10"/>
         </Style>
+        <Style x:Key="Hint" TargetType="{x:Type TextBlock}">
+            <Setter Property="Foreground" Value="#FF6E6E85"/>
+            <Setter Property="FontSize" Value="11"/>
+            <Setter Property="TextWrapping" Value="Wrap"/>
+        </Style>
     </Window.Resources>
 
     <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
     <StackPanel Margin="20">
 
-        <!-- Header: logo + Wallpaper Engine status -->
-        <DockPanel Margin="0,0,0,12">
+        <!-- Header -->
+        <DockPanel Margin="0,0,0,16">
             <Border DockPanel.Dock="Left" Background="#FFF2F2F6" CornerRadius="8"
-                    Width="40" Height="40" Margin="0,0,12,0" VerticalAlignment="Center">
-                <Image Source="assets/logo.png" Margin="5"/>
+                    Width="44" Height="44" Margin="0,0,12,0" VerticalAlignment="Center">
+                <Image Source="assets/logo.png" Margin="6"/>
             </Border>
             <StackPanel VerticalAlignment="Center">
                 <TextBlock Text="Wallpaper Engine Visualizer Generator"
-                           FontSize="15" FontWeight="Bold" TextWrapping="Wrap"/>
+                           FontSize="17" FontWeight="Bold" TextWrapping="Wrap"/>
                 <TextBlock x:Name="WeStatusText" Text="Looking for Wallpaper Engine..."
                            Foreground="#FF9A9AB0" TextWrapping="Wrap"/>
             </StackPanel>
         </DockPanel>
 
-        <!-- Detected wallpaper card -->
-        <Border Background="#FF1E1E26" CornerRadius="8" Padding="12" Margin="0,0,0,14">
-            <DockPanel>
-                <Border Width="128" Height="72" CornerRadius="4" Background="#FF101016"
-                        DockPanel.Dock="Left" Margin="0,0,12,0" ClipToBounds="True">
-                    <Image x:Name="PreviewImage" Stretch="UniformToFill"/>
+        <!-- Two-column body -->
+        <Grid>
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*"/>
+                <ColumnDefinition Width="18"/>
+                <ColumnDefinition Width="*"/>
+            </Grid.ColumnDefinitions>
+
+            <!-- LEFT COLUMN -->
+            <StackPanel Grid.Column="0">
+
+                <!-- Wallpaper -->
+                <Border Style="{StaticResource Card}">
+                    <StackPanel>
+                        <TextBlock Text="Wallpaper" Style="{StaticResource SectionTitle}"/>
+                        <DockPanel>
+                            <Border Width="128" Height="72" CornerRadius="6" Background="#FF0C0C12"
+                                    DockPanel.Dock="Left" Margin="0,0,12,0" ClipToBounds="True">
+                                <Image x:Name="PreviewImage" Stretch="UniformToFill"/>
+                            </Border>
+                            <StackPanel VerticalAlignment="Center">
+                                <TextBlock x:Name="WallpaperTitleText" Text="—" FontSize="14"
+                                           FontWeight="SemiBold" TextWrapping="Wrap" MaxHeight="40"
+                                           TextTrimming="CharacterEllipsis"/>
+                                <TextBlock x:Name="WallpaperTypeText" Text="" Foreground="#FF9A9AB0" Margin="0,2,0,8"/>
+                                <Button Content="Change wallpaper..." HorizontalAlignment="Left"
+                                        Click="BrowseWallpaper_Click"/>
+                            </StackPanel>
+                        </DockPanel>
+                    </StackPanel>
                 </Border>
-                <StackPanel VerticalAlignment="Center">
-                    <TextBlock x:Name="WallpaperTitleText" Text="—" FontSize="15"
-                               FontWeight="SemiBold" TextWrapping="Wrap"/>
-                    <TextBlock x:Name="WallpaperTypeText" Text="" Foreground="#FF9A9AB0" Margin="0,2,0,8"/>
-                    <Button Content="Choose another wallpaper..." HorizontalAlignment="Left"
-                            Click="BrowseWallpaper_Click"/>
-                </StackPanel>
-            </DockPanel>
-        </Border>
 
-        <!-- Audio -->
-        <TextBlock Text="Audio file (WAV or MP3)" Foreground="#FF9A9AB0" Margin="0,0,0,4"/>
-        <DockPanel Margin="0,0,0,6">
-            <Button DockPanel.Dock="Right" Content="Browse..." Margin="8,0,0,0" Click="BrowseAudio_Click"/>
-            <TextBox x:Name="AudioPathBox" IsReadOnly="True"/>
-        </DockPanel>
-        <DockPanel Margin="0,2,0,4">
-            <TextBlock Text="Play the song on" Foreground="#FF9A9AB0" VerticalAlignment="Center" Margin="0,0,8,0"/>
-            <ComboBox x:Name="PlaybackDeviceCombo"
-                      ToolTip="If the wallpaper doesn't react, make sure Wallpaper Engine's audio device is set to 'Default' in WE's settings."/>
-        </DockPanel>
-        <TextBlock Foreground="#FF6E6E85" FontSize="11" TextWrapping="Wrap" Margin="0,0,0,14"
-                   Text="The song must play — the wallpaper reacts to whatever it hears. To record in silence, pick an output you can't hear (e.g. a monitor without speakers); other apps keep playing where they are, and everything is restored when done. For this to work, set Wallpaper Engine's audio device to &quot;Default&quot; (its Settings → General → Audio) — otherwise WEVG falls back to your normal output. Note: any other sound playing on that device also shows up in the visuals (not in the exported audio, which is always your original file)."/>
-
-        <!-- Quality settings -->
-        <Expander Header="Quality settings" Foreground="#FFE8E8F0" IsExpanded="False" Margin="0,0,0,14">
-            <Grid Margin="4,12,0,0">
-                <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="Auto"/>
-                    <ColumnDefinition Width="*"/>
-                </Grid.ColumnDefinitions>
-                <Grid.RowDefinitions>
-                    <RowDefinition Height="Auto"/>
-                    <RowDefinition Height="Auto"/>
-                    <RowDefinition Height="Auto"/>
-                    <RowDefinition Height="Auto"/>
-                    <RowDefinition Height="Auto"/>
-                    <RowDefinition Height="Auto"/>
-                </Grid.RowDefinitions>
-
-                <TextBlock Grid.Row="0" Text="Resolution" Style="{StaticResource FieldLabel}"/>
-                <ComboBox x:Name="ResolutionCombo" Grid.Row="0" Grid.Column="1" Margin="0,0,0,10" SelectedIndex="2">
-                    <ComboBoxItem Content="Horizontal — 3840 × 2160 · 4K (16:9)" Tag="3840x2160"/>
-                    <ComboBoxItem Content="Horizontal — 2560 × 1440 · QHD (16:9)" Tag="2560x1440"/>
-                    <ComboBoxItem Content="Horizontal — 1920 × 1080 · Full HD (16:9)" Tag="1920x1080"/>
-                    <ComboBoxItem Content="Horizontal — 1280 × 720 · HD (16:9)" Tag="1280x720"/>
-                    <ComboBoxItem Content="Vertical — 1080 × 1920 · Reels / TikTok / Stories (9:16)" Tag="1080x1920"/>
-                    <ComboBoxItem Content="Vertical — 1080 × 1350 · Instagram post (4:5)" Tag="1080x1350"/>
-                    <ComboBoxItem Content="Square — 1080 × 1080 · Instagram / feed (1:1)" Tag="1080x1080"/>
-                    <ComboBoxItem Content="Vertical — 720 × 1280 · lighter (9:16)" Tag="720x1280"/>
-                </ComboBox>
-
-                <TextBlock Grid.Row="1" Text="FPS" Style="{StaticResource FieldLabel}"/>
-                <ComboBox x:Name="FpsCombo" Grid.Row="1" Grid.Column="1" Margin="0,0,0,10" SelectedIndex="1">
-                    <ComboBoxItem Content="30" Tag="30"/>
-                    <ComboBoxItem Content="60" Tag="60"/>
-                </ComboBox>
-
-                <TextBlock Grid.Row="2" Text="Encoder" Style="{StaticResource FieldLabel}"/>
-                <ComboBox x:Name="EncoderCombo" Grid.Row="2" Grid.Column="1" Margin="0,0,0,10" SelectedIndex="0"
-                          SelectionChanged="EncoderCombo_SelectionChanged"
-                          ToolTip="The best encoder available on this PC is auto-selected at startup. It is also verified at your chosen resolution before each recording, with automatic fallback to x264.">
-                    <ComboBoxItem Content="x264 (CPU — best quality per bit)" Tag="X264"/>
-                    <ComboBoxItem Content="H.264 NVENC (NVIDIA GPU)" Tag="Nvenc"/>
-                    <ComboBoxItem Content="H.264 Quick Sync (Intel GPU)" Tag="Qsv"/>
-                    <ComboBoxItem Content="H.264 AMF (AMD GPU)" Tag="Amf"/>
-                </ComboBox>
-
-                <TextBlock Grid.Row="3" Text="Quality (CRF/CQ)" Style="{StaticResource FieldLabel}"/>
-                <DockPanel Grid.Row="3" Grid.Column="1" Margin="0,0,0,10">
-                    <TextBlock x:Name="QualityValueText" DockPanel.Dock="Right" Width="110"
-                               Text="16 — very high" VerticalAlignment="Center"
-                               Foreground="#FF9A9AB0" Margin="8,0,0,0"/>
-                    <Slider x:Name="QualitySlider" Minimum="0" Maximum="28" Value="16"
-                            TickFrequency="1" IsSnapToTickEnabled="True"
-                            VerticalAlignment="Center" ValueChanged="QualitySlider_ValueChanged"/>
-                </DockPanel>
-
-                <TextBlock Grid.Row="4" Text="Audio" Style="{StaticResource FieldLabel}"/>
-                <ComboBox x:Name="AudioModeCombo" Grid.Row="4" Grid.Column="1" Margin="0,0,0,10" SelectedIndex="0">
-                    <ComboBoxItem Content="AAC 320 kbps → .mp4 (max compatibility)" Tag="Aac320"/>
-                    <ComboBoxItem Content="Lossless: FLAC / direct copy → .mkv" Tag="Lossless"/>
-                </ComboBox>
-
-                <Border Grid.Row="5" Grid.ColumnSpan="2" Background="#FF181820" CornerRadius="6"
-                        Padding="10" Margin="0,12,0,0">
-                    <TextBlock Foreground="#FF8A8AA0" FontSize="11" TextWrapping="Wrap"
-                               Text="💡 What to pick:&#10;&#10;• Resolution — your screen's or lower; 1080p is the standard for YouTube/socials. 4K only on a powerful PC.&#10;• FPS — 60 for smooth visualizers (recommended); 30 halves the workload and file size.&#10;• Encoder — x264 (CPU) gives the best quality per MB but is demanding at 1080p/60 and above. If the video stutters or you see the 'can't keep up' warning, switch to your GPU: NVENC (NVIDIA), Quick Sync (Intel) or AMF (AMD) — they encode almost for free. The best one available is auto-selected at startup.&#10;• Quality (CRF) — 16 is the sweet spot (visually identical to the source). 0 = lossless but huge files. 20–23 for lighter files.&#10;• Audio — AAC 320 kbps (.mp4): plays everywhere (YouTube, WhatsApp, phones). Lossless (.mkv): bit-exact copy of your file, ideal for editing later. Volume is EXACTLY that of the original file in both."/>
+                <!-- Song -->
+                <Border Style="{StaticResource Card}">
+                    <StackPanel>
+                        <TextBlock Text="Song" Style="{StaticResource SectionTitle}"/>
+                        <TextBlock Text="Audio file (WAV or MP3)" Foreground="#FF9A9AB0" Margin="0,0,0,4"/>
+                        <DockPanel Margin="0,0,0,10">
+                            <Button DockPanel.Dock="Right" Content="Browse..." Margin="8,0,0,0" Click="BrowseAudio_Click"/>
+                            <TextBox x:Name="AudioPathBox" IsReadOnly="True"/>
+                        </DockPanel>
+                        <DockPanel Margin="0,0,0,8">
+                            <TextBlock Text="Play on" Foreground="#FF9A9AB0" VerticalAlignment="Center"
+                                       Width="60" Margin="0,0,8,0"/>
+                            <ComboBox x:Name="PlaybackDeviceCombo"
+                                      ToolTip="If the wallpaper doesn't react, set Wallpaper Engine's audio device to 'Default' in its settings."/>
+                        </DockPanel>
+                        <TextBlock Style="{StaticResource Hint}"
+                                   Text="The song must play so the wallpaper reacts. To record in silence, pick an output you can't hear (e.g. a monitor without speakers) — your other apps keep playing and everything is restored afterwards. WE's audio device must be 'Default'. The exported audio is always your original file."/>
+                    </StackPanel>
                 </Border>
-            </Grid>
-        </Expander>
 
-        <!-- Output folder -->
-        <TextBlock Text="Save videos and covers to" Foreground="#FF9A9AB0" Margin="0,0,0,4"/>
-        <DockPanel Margin="0,0,0,14">
-            <Button DockPanel.Dock="Right" Content="Change..." Margin="8,0,0,0" Click="BrowseOutput_Click"/>
-            <TextBox x:Name="OutputDirBox" IsReadOnly="True"/>
-        </DockPanel>
+            </StackPanel>
 
-        <!-- Recording options -->
-        <CheckBox x:Name="HideWindowCheck" IsChecked="True" Margin="0,0,0,6"
-                  Content="Hide the wallpaper window while recording"
-                  ToolTip="The recording window is moved off-screen so you never see it. If the video stutters or barely reacts to the music, untick this: some systems throttle the rendering of off-screen windows, and a visible window always renders at full speed."/>
-        <CheckBox x:Name="CloseWindowCheck" IsChecked="True" Margin="0,0,0,14"
-                  Content="Close the wallpaper window when finished"
-                  ToolTip="Closes only the recording window, using Wallpaper Engine's own command — Wallpaper Engine itself and your desktop wallpaper keep running."/>
+            <!-- RIGHT COLUMN -->
+            <StackPanel Grid.Column="2">
 
-        <Button x:Name="GenerateButton" Content="Generate visualizer" Height="42"
+                <!-- Quality & output -->
+                <Border Style="{StaticResource Card}">
+                    <StackPanel>
+                        <TextBlock Text="Quality &amp; output" Style="{StaticResource SectionTitle}"/>
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto"/>
+                                <ColumnDefinition Width="*"/>
+                            </Grid.ColumnDefinitions>
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="Auto"/>
+                                <RowDefinition Height="Auto"/>
+                                <RowDefinition Height="Auto"/>
+                                <RowDefinition Height="Auto"/>
+                                <RowDefinition Height="Auto"/>
+                                <RowDefinition Height="Auto"/>
+                            </Grid.RowDefinitions>
+
+                            <TextBlock Grid.Row="0" Text="Resolution" Style="{StaticResource FieldLabel}"/>
+                            <ComboBox x:Name="ResolutionCombo" Grid.Row="0" Grid.Column="1" Margin="0,0,0,10" SelectedIndex="2">
+                                <ComboBoxItem Content="Horizontal — 3840 × 2160 · 4K (16:9)" Tag="3840x2160"/>
+                                <ComboBoxItem Content="Horizontal — 2560 × 1440 · QHD (16:9)" Tag="2560x1440"/>
+                                <ComboBoxItem Content="Horizontal — 1920 × 1080 · Full HD (16:9)" Tag="1920x1080"/>
+                                <ComboBoxItem Content="Horizontal — 1280 × 720 · HD (16:9)" Tag="1280x720"/>
+                                <ComboBoxItem Content="Vertical — 1080 × 1920 · Reels / TikTok / Stories (9:16)" Tag="1080x1920"/>
+                                <ComboBoxItem Content="Vertical — 1080 × 1350 · Instagram post (4:5)" Tag="1080x1350"/>
+                                <ComboBoxItem Content="Square — 1080 × 1080 · Instagram / feed (1:1)" Tag="1080x1080"/>
+                                <ComboBoxItem Content="Vertical — 720 × 1280 · lighter (9:16)" Tag="720x1280"/>
+                            </ComboBox>
+
+                            <TextBlock Grid.Row="1" Text="FPS" Style="{StaticResource FieldLabel}"/>
+                            <ComboBox x:Name="FpsCombo" Grid.Row="1" Grid.Column="1" Margin="0,0,0,10" SelectedIndex="1">
+                                <ComboBoxItem Content="30" Tag="30"/>
+                                <ComboBoxItem Content="60" Tag="60"/>
+                            </ComboBox>
+
+                            <TextBlock Grid.Row="2" Text="Encoder" Style="{StaticResource FieldLabel}"/>
+                            <ComboBox x:Name="EncoderCombo" Grid.Row="2" Grid.Column="1" Margin="0,0,0,10" SelectedIndex="0"
+                                      SelectionChanged="EncoderCombo_SelectionChanged"
+                                      ToolTip="Best hardware encoder is auto-selected at startup and verified at your chosen resolution, with automatic fallback to x264.">
+                                <ComboBoxItem Content="x264 (CPU — best quality per bit)" Tag="X264"/>
+                                <ComboBoxItem Content="H.264 NVENC (NVIDIA GPU)" Tag="Nvenc"/>
+                                <ComboBoxItem Content="H.264 Quick Sync (Intel GPU)" Tag="Qsv"/>
+                                <ComboBoxItem Content="H.264 AMF (AMD GPU)" Tag="Amf"/>
+                            </ComboBox>
+
+                            <TextBlock Grid.Row="3" Text="Quality" Style="{StaticResource FieldLabel}"/>
+                            <DockPanel Grid.Row="3" Grid.Column="1" Margin="0,0,0,10">
+                                <TextBlock x:Name="QualityValueText" DockPanel.Dock="Right" Width="96"
+                                           Text="16 — very high" VerticalAlignment="Center"
+                                           Foreground="#FF9A9AB0" Margin="8,0,0,0"/>
+                                <Slider x:Name="QualitySlider" Minimum="0" Maximum="28" Value="16"
+                                        TickFrequency="1" IsSnapToTickEnabled="True"
+                                        VerticalAlignment="Center" ValueChanged="QualitySlider_ValueChanged"
+                                        ToolTip="CRF/CQ — lower is better. 16 ≈ visually transparent, 0 = lossless (huge), 20–23 = lighter files."/>
+                            </DockPanel>
+
+                            <TextBlock Grid.Row="4" Text="Audio" Style="{StaticResource FieldLabel}"/>
+                            <ComboBox x:Name="AudioModeCombo" Grid.Row="4" Grid.Column="1" Margin="0,0,0,10" SelectedIndex="0"
+                                      ToolTip="AAC 320 kbps (.mp4) plays everywhere. Lossless (.mkv) is a bit-exact copy, ideal for editing.">
+                                <ComboBoxItem Content="AAC 320 kbps → .mp4 (max compatibility)" Tag="Aac320"/>
+                                <ComboBoxItem Content="Lossless: FLAC / direct copy → .mkv" Tag="Lossless"/>
+                            </ComboBox>
+
+                            <TextBlock Grid.Row="5" Text="Save to" Style="{StaticResource FieldLabel}"/>
+                            <DockPanel Grid.Row="5" Grid.Column="1">
+                                <Button DockPanel.Dock="Right" Content="Change..." Margin="8,0,0,0" Click="BrowseOutput_Click"/>
+                                <TextBox x:Name="OutputDirBox" IsReadOnly="True"/>
+                            </DockPanel>
+                        </Grid>
+                    </StackPanel>
+                </Border>
+
+                <!-- Recording options -->
+                <Border Style="{StaticResource Card}">
+                    <StackPanel>
+                        <TextBlock Text="Recording" Style="{StaticResource SectionTitle}"/>
+                        <CheckBox x:Name="HideWindowCheck" IsChecked="True"
+                                  Content="Hide the wallpaper window while recording"
+                                  ToolTip="Moves the recording window off-screen. If the video stutters or barely reacts, untick this — some systems throttle off-screen windows."/>
+                        <CheckBox x:Name="CloseWindowCheck" IsChecked="True" Margin="0,0,0,0"
+                                  Content="Close the wallpaper window when finished"
+                                  ToolTip="Closes only the recording window; Wallpaper Engine and your desktop wallpaper keep running."/>
+                    </StackPanel>
+                </Border>
+
+            </StackPanel>
+        </Grid>
+
+        <!-- Primary action -->
+        <Button x:Name="GenerateButton" Content="Generate visualizer" Height="46"
                 FontSize="15" FontWeight="SemiBold"
                 Background="#FF4F6BFF" BorderBrush="#FF4F6BFF" Foreground="White"
                 Click="Generate_Click"/>
 
         <!-- Cover screenshot -->
-        <Border Background="#FF1A1A22" CornerRadius="8" Padding="12" Margin="0,12,0,0">
+        <Border Style="{StaticResource Card}" Margin="0,14,0,0">
             <StackPanel>
-                <TextBlock Text="Cover image" Foreground="#FFE8E8F0" FontWeight="SemiBold" Margin="0,0,0,8"/>
-                <DockPanel Margin="0,0,0,8">
+                <DockPanel>
                     <Button x:Name="CoverButton" DockPanel.Dock="Right" Content="📸 Capture cover"
                             Margin="8,0,0,0" Click="Cover_Click"/>
+                    <StackPanel VerticalAlignment="Center">
+                        <TextBlock Text="Cover image" Style="{StaticResource SectionTitle}" Margin="0,0,0,2"/>
+                        <TextBlock Style="{StaticResource Hint}"
+                                   Text="A single high-quality PNG of the wallpaper, saved to the same folder. No FFmpeg needed."/>
+                    </StackPanel>
+                </DockPanel>
+                <DockPanel Margin="0,10,0,0">
+                    <TextBlock Text="Aspect" Foreground="#FF9A9AB0" VerticalAlignment="Center" Width="60" Margin="0,0,8,0"/>
                     <ComboBox x:Name="AspectCombo" SelectedIndex="0" VerticalAlignment="Center"
-                              SelectionChanged="AspectCombo_SelectionChanged"
-                              ToolTip="Aspect ratio of the saved image. The largest area of this ratio is cropped from the center of the capture — no scaling, no black bars.">
+                              SelectionChanged="AspectCombo_SelectionChanged" MaxWidth="260" HorizontalAlignment="Left"
+                              ToolTip="The largest area of this ratio is cropped from the center — no scaling, no black bars.">
                         <ComboBoxItem Content="Original (same as resolution)" Tag="Original"/>
                         <ComboBoxItem Content="Square 1:1" Tag="Square"/>
                         <ComboBoxItem Content="Custom ratio..." Tag="Custom"/>
                     </ComboBox>
                 </DockPanel>
-                <DockPanel x:Name="CustomRatioPanel" Margin="0,0,0,2" Visibility="Collapsed">
+                <DockPanel x:Name="CustomRatioPanel" Margin="60,8,0,0" Visibility="Collapsed">
                     <TextBlock Text="Ratio" Foreground="#FF9A9AB0" VerticalAlignment="Center" Margin="0,0,8,0"/>
                     <TextBox x:Name="RatioWBox" Width="46" Text="4"/>
                     <TextBlock Text=":" Foreground="#FF9A9AB0" VerticalAlignment="Center" Margin="6,0"/>
                     <TextBox x:Name="RatioHBox" Width="46" Text="5"/>
-                    <TextBlock Foreground="#FF6E6E85" FontSize="11" VerticalAlignment="Center"
-                               TextWrapping="Wrap" Margin="10,0,0,0"
+                    <TextBlock Style="{StaticResource Hint}" VerticalAlignment="Center" Margin="10,0,0,0"
                                Text="e.g. 4:5 Instagram · 16:9 banner · 3:1 wide · 1:1 square"/>
                 </DockPanel>
-                <TextBlock Foreground="#FF6E6E85" FontSize="11" TextWrapping="Wrap"
-                           Text="A single high-quality PNG of the wallpaper, saved to the same output folder. Uses the resolution selected in Quality settings."/>
             </StackPanel>
         </Border>
 
         <!-- Live preview during recording -->
-        <Border x:Name="LivePreviewPanel" Visibility="Collapsed" Background="#FF1A1A22"
-                CornerRadius="8" Padding="10" Margin="0,14,0,0">
-            <StackPanel>
-                <TextBlock Text="Live preview — what's being recorded" Foreground="#FF9A9AB0" Margin="0,0,0,6"/>
-                <Border CornerRadius="4" Background="#FF0C0C12" ClipToBounds="True" HorizontalAlignment="Left">
+        <Border x:Name="LivePreviewPanel" Visibility="Collapsed" Style="{StaticResource Card}" Margin="0,0,0,0">
+            <DockPanel>
+                <Border CornerRadius="6" Background="#FF0C0C12" ClipToBounds="True"
+                        DockPanel.Dock="Left" Margin="0,0,14,0">
                     <Image x:Name="LivePreviewImage" MaxHeight="150" Stretch="Uniform"/>
                 </Border>
-                <TextBlock Foreground="#FF6E6E85" FontSize="11" Margin="0,6,0,0"
-                           Text="If it looks frozen or isn't reacting to the music, press Cancel — no need to wait for the whole export."/>
-            </StackPanel>
+                <StackPanel VerticalAlignment="Center">
+                    <TextBlock Text="Live preview — what's being recorded" Style="{StaticResource SectionTitle}" Margin="0,0,0,4"/>
+                    <TextBlock Style="{StaticResource Hint}"
+                               Text="If it looks frozen or isn't reacting to the music, press Cancel — no need to wait for the whole export."/>
+                </StackPanel>
+            </DockPanel>
         </Border>
 
         <ProgressBar x:Name="Progress" Height="8" Margin="0,14,0,6" Minimum="0" Maximum="1"/>
         <TextBlock x:Name="StatusText" Foreground="#FF9A9AB0" TextWrapping="Wrap"/>
+
     </StackPanel>
     </ScrollViewer>
 </Window>
