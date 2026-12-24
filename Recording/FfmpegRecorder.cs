@@ -111,9 +111,13 @@ public sealed class FfmpegRecorder : IDisposable
 
         // Input arrives at the captured window's REAL size; if it differs from the
         // requested resolution, FFmpeg rescales (lanczos = best rescale quality).
-        string scale = inputWidth != s.Width || inputHeight != s.Height
-            ? $"-vf scale={s.Width}:{s.Height}:flags=lanczos "
-            : "";
+        // The color matrix is always BT.709, and the file says so: without it, ffmpeg uses BT.601 and doesn't
+        // write it down, players assume BT.709, and greens and reds come out shifted.
+        const string matrix = "out_color_matrix=bt709:out_range=tv";
+        string scale = "-vf scale=" + (inputWidth != s.Width || inputHeight != s.Height
+            ? $"{s.Width}:{s.Height}:flags=lanczos:{matrix} "
+            : matrix + " ");
+        const string color = "-colorspace bt709 -color_primaries bt709 -color_trc bt709 -color_range tv ";
 
         // Starting partway through the song: ffmpeg skips the same seconds the player skipped.
         string seek = s.StartSeconds > 0
@@ -126,7 +130,7 @@ public sealed class FfmpegRecorder : IDisposable
         string args =
             $"-y -f rawvideo -pix_fmt bgra -s {inputWidth}x{inputHeight} -framerate {s.Fps} -i pipe:0 " +
             $"{seek}-i \"{audioPath}\" -map 0:v:0 -map 1:a:0 " +
-            $"{scale}{vcodec} -pix_fmt yuv420p {acodec} {movflags}-shortest {length} \"{outputPath}\"";
+            $"{scale}{color}{vcodec} -pix_fmt yuv420p {acodec} {movflags}-shortest {length} \"{outputPath}\"";
 
         _process = new Process
         {

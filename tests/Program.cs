@@ -101,13 +101,21 @@ if (Environment.GetEnvironmentVariable("WEVG_FFMPEG") is { Length: > 0 } ffmpeg)
         string video = Path.Combine(folder, "out" + settings.ContainerExtension);
         using var recorder = new FfmpegRecorder();
         recorder.Start(ffmpeg, settings, song, video, 64, 64, 4);
-        for (int i = 0; i < 120; i++) recorder.WriteFrame(new byte[64 * 64 * 4]);
+        var green = new byte[64 * 64 * 4];
+        for (int k = 1; k < green.Length; k += 4) green[k] = 255;
+        for (int i = 0; i < 120; i++) recorder.WriteFrame(green);
         int code = recorder.Finish(TimeSpan.FromSeconds(30));
         string found = Run(ffmpeg, $"-i \"{video}\" -map 0:a -c copy -f null -");
         var time = System.Text.RegularExpressions.Regex.Matches(found, @"time=00:00:(\d\d\.\d\d)").LastOrDefault();
         double sound = time == null ? -1 : double.Parse(time.Groups[1].Value, CultureInfo.InvariantCulture);
         Check(code == 0 && Math.Abs(sound - 4) < 0.06, $"{Path.GetExtension(song)} to {settings.ContainerExtension}: {sound} s of sound for 4 s of video");
     }
+    // Read back the way a player does, the green must still be that green.
+    string made = Path.Combine(folder, "out.mp4"), raw = Path.Combine(folder, "pixel.raw");
+    Check(Run(ffmpeg, $"-i \"{made}\"").Contains("bt709"), "the video doesn't say which colors it uses");
+    Run(ffmpeg, $"-y -i \"{made}\" -frames:v 1 -vf scale=in_color_matrix=bt709:in_range=tv -f rawvideo -pix_fmt rgb24 \"{raw}\"");
+    var pixel = File.ReadAllBytes(raw)[..3];
+    Check(pixel[0] < 12 && pixel[1] > 243 && pixel[2] < 12, $"pure green comes back as {string.Join(",", pixel)}");
     var asked = Stopwatch.StartNew();
     await FfmpegRecorder.DetectBestEncoderAsync(ffmpeg);
     Check(asked.Elapsed < TimeSpan.FromSeconds(12), $"looking for an encoder took {asked.Elapsed.TotalSeconds:0} s: ffmpeg is waiting for something");
