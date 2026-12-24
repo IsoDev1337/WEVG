@@ -1,7 +1,23 @@
 using System.Windows;
+using WEVG.Cli;
 
 namespace WEVG;
 
 public partial class App : Application
 {
+    /// <summary>With no arguments, the window. With a command (see WEVG --help), no window at all.</summary>
+    protected override async void OnStartup(StartupEventArgs e)
+    {
+        base.OnStartup(e);
+        if (!CliOptions.IsCli(e.Args))
+        {
+            MainWindow = new MainWindow();
+            MainWindow.Show();
+            return;
+        }
+        ShutdownMode = ShutdownMode.OnExplicitShutdown;
+        int code = (int)ExitCode.Failed;
+        try { code = await Task.Run(() => new CliRunner().RunAsync(e.Args)); }
+        finally { Shutdown(code); }
+    }
 }

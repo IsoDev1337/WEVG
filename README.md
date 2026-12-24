@@ -55,6 +55,23 @@ It always crops the **largest area** of the chosen ratio from the center of the 
 - **Close the wallpaper window when finished** — uses Wallpaper Engine's own `closeWallpaper` command, so WE itself and your desktop wallpaper keep running.
 - **Encoder auto-detection** — on startup the app probes FFmpeg and preselects the best hardware encoder available (NVENC → Quick Sync → AMF), falling back to x264.
 
+## Command line
+
+With no arguments, WEVG opens its window. With a command, it works without one: useful to record several wallpapers in a row or to drive it from another program.
+
+```powershell
+# Record the wallpaper while the song plays
+Start-Process .\WEVG.exe -Wait -NoNewWindow -ArgumentList 'record --wallpaper "My wallpaper" --audio "C:\music\song.wav" --out "C:\videos\song.mp4" --size 1920x1080 --fps 60'
+
+# Only from 0:45 to 1:15
+Start-Process .\WEVG.exe -Wait -NoNewWindow -ArgumentList 'record --wallpaper "My wallpaper" --audio "C:\music\song.wav" --out "C:\videos\clip.mp4" --from 45 --duration 30'
+```
+
+- `record` records the wallpaper, `cover` saves an image, `list` shows the installed wallpapers and `devices`, the sound devices. `WEVG --help` explains them with all their options.
+- `--wallpaper` takes a `project.json`, its folder or the exact title of an installed wallpaper. The ones from the Workshop are refused unless you add `--allow-workshop`: they belong to someone else, so use it only privately or with their author's permission.
+- `--json` writes one JSON object per line (progress, warnings and result) and lets you cancel by writing `cancel` to its input. Each failure has its own exit code.
+- The song really plays and it takes as long as it lasts, same as with the window: it's what the wallpaper listens to.
+
 ## Quality
 
 - **Video**: x264 with configurable CRF (16 by default ≈ visually transparent; 0 = lossless), or GPU encoders (NVENC / Quick Sync / AMF). For 4K or 60 fps a GPU encoder is recommended: encoding happens in real time, and if the encoder can't keep up the video keeps the right duration but may repeat frames (the app warns you live when that happens).

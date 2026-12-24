@@ -22,6 +22,13 @@ public class VisualizerSettings
     public int Quality { get; set; } = 16;
 
     public AudioMode AudioMode { get; set; } = AudioMode.Aac320;
+
+    /// <summary>Second of the song the recording starts at.</summary>
+    public double StartSeconds { get; set; }
+
+    /// <summary>Seconds to record (null = to the end of the song).</summary>
+    public double? DurationSeconds { get; set; }
+
     public string OutputDirectory { get; set; } = "";
 
     /// <summary>Output device to play the song on (null = system default). The song

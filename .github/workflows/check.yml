@@ -1,0 +1,64 @@
+name: Check
+
+# Builds WEVG on Windows, checks the command line and really runs the program, with and without its window.
+# Recording needs Wallpaper Engine and a sound device, so that part can only be tried on a real PC.
+on:
+  push:
+    branches: ['**']
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 8.0.x
+
+      - name: Command line tests
+        working-directory: tests
+        run: dotnet run
+
+      - name: Publish
+        run: dotnet publish WEVG.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:EnableCompressionInSingleFile=true -p:DebugType=None
+
+      - name: Run it without its window
+        shell: pwsh
+        run: |
+          $exe = "bin/Release/net8.0-windows10.0.19041.0/win-x64/publish/WEVG.exe"
+          $failed = 0
+          function Check($what, $expected, $contains, $arguments) {
+              $out = Join-Path $env:RUNNER_TEMP "out.txt"; $err = Join-Path $env:RUNNER_TEMP "err.txt"
+              $p = Start-Process $exe -ArgumentList $arguments -RedirectStandardOutput $out -RedirectStandardError $err -PassThru
+              if (-not $p.WaitForExit(60000)) { $p.Kill(); Write-Host "FAILED ${what}: still running after 60 s"; $script:failed++; return }
+              $text = (Get-Content $out, $err -Raw) -join "`n"
+              if ($p.ExitCode -ne $expected -or $text -notlike "*$contains*") {
+                  Write-Host "FAILED ${what}: exit code $($p.ExitCode), expected $expected`n$text"; $script:failed++
+              } else { Write-Host "ok ${what}: exit code $expected" }
+          }
+          $version = ([xml](Get-Content WEVG.csproj)).Project.PropertyGroup.Version | Where-Object { $_ }
+          Check "version" 0 $version "--version"
+          Check "help" 0 "WEVG record" "--help"
+          Check "unknown command" 2 "Unknown command" "recrod"
+          Check "missing options" 2 "--out" "cover --wallpaper x"
+          Check "no Wallpaper Engine" 3 "Wallpaper Engine" "list --json"
+          Check "devices" 0 "" "devices --json"
+          # And the window still opens when there are no arguments.
+          $p = Start-Process $exe -PassThru
+          Start-Sleep 12
+          $p.Refresh()
+          if ($p.HasExited) { Write-Host "FAILED window: it closed on its own with code $($p.ExitCode)"; $failed++ }
+          else { Write-Host "ok window: '$($p.MainWindowTitle)'"; $p.Kill() }
+          exit $failed
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: WEVG-windows
+          path: bin/Release/net8.0-windows10.0.19041.0/win-x64/publish/WEVG.exe
+          retention-days: 14

@@ -106,6 +106,7 @@ public sealed class WindowCapture : IDisposable
                     ctx.UnmapSubresource(_staging, 0);
                 }
                 _hasFrame = true;
+                Interlocked.Increment(ref _framesArrived);
             }
         }
         catch
@@ -113,6 +114,10 @@ public sealed class WindowCapture : IDisposable
             // Never let an exception escape a foreign-thread callback (it would kill the process).
         }
     }
+
+    /// <summary>How many different frames the window has drawn so far.</summary>
+    public long FramesArrived => Interlocked.Read(ref _framesArrived);
+    private long _framesArrived;
 
     /// <summary>Copies the latest captured frame (BGRA, Stride*Height bytes). Returns false if none yet.</summary>
     public bool TryCopyLatest(byte[] destination)

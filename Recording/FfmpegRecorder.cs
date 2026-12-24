@@ -107,9 +107,14 @@ public sealed class FfmpegRecorder : IDisposable
             ? $"-vf scale={s.Width}:{s.Height}:flags=lanczos "
             : "";
 
+        // Starting partway through the song: ffmpeg skips the same seconds the player skipped.
+        string seek = s.StartSeconds > 0
+            ? string.Create(System.Globalization.CultureInfo.InvariantCulture, $"-ss {s.StartSeconds:0.######} ")
+            : "";
+
         string args =
             $"-y -f rawvideo -pix_fmt bgra -s {inputWidth}x{inputHeight} -framerate {s.Fps} -i pipe:0 " +
-            $"-i \"{audioPath}\" -map 0:v:0 -map 1:a:0 " +
+            $"{seek}-i \"{audioPath}\" -map 0:v:0 -map 1:a:0 " +
             $"{scale}{vcodec} -pix_fmt yuv420p {acodec} {movflags}-shortest \"{outputPath}\"";
 
         _process = new Process

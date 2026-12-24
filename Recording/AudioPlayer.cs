@@ -37,6 +37,9 @@ public sealed class AudioPlayer : IDisposable
         _out.Init(_reader);
     }
 
+    /// <summary>Moves playback to a point of the song. Call it before Play.</summary>
+    public void SeekTo(TimeSpan position) => _reader.CurrentTime = position;
+
     public void Play() => _out.Play();
 
     public void Stop()

@@ -1,6 +1,7 @@
 using System.IO;
 using System.IO.Compression;
 using System.Net.Http;
+using System.Security.Cryptography;
 
 namespace WEVG.Recording;
 
@@ -14,6 +15,9 @@ public static class FfmpegInstaller
     // Pinned official build (gyan.dev), served directly from GitHub release assets.
     private const string DownloadUrl =
         "https://github.com/GyanD/codexffmpeg/releases/download/8.1.1/ffmpeg-8.1.1-essentials_build.zip";
+
+    /// <summary>What that exact file must hash to. It gets executed, so anything else is refused.</summary>
+    private const string Sha256 = "6f58ce889f59c311410f7d2b18895b33c03456463486f3b1ebc93d97a0f54541";
 
     /// <summary>Approximate download size, shown to the user before confirming.</summary>
     public const int ApproxMb = 104;
@@ -50,6 +54,14 @@ public static class FfmpegInstaller
                     else
                         progress.Report((0, $"Downloading FFmpeg... {read / 1048576} MB"));
                 }
+            }
+
+            progress.Report((0.96, "Checking FFmpeg..."));
+            using (var downloaded = File.OpenRead(tmpZip))
+            {
+                string hash = Convert.ToHexString(await SHA256.HashDataAsync(downloaded, ct));
+                if (!hash.Equals(Sha256, StringComparison.OrdinalIgnoreCase))
+                    throw new InvalidOperationException("The FFmpeg download isn't the expected file, so it wasn't installed. Try again later.");
             }
 
             progress.Report((0.97, "Extracting FFmpeg..."));

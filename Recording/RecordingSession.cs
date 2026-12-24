@@ -26,6 +26,13 @@ public sealed class RecordingSession
     /// <summary>Non-null after a run if something noteworthy happened (e.g. audio fallback).</summary>
     public string? Warning { get; private set; }
 
+    /// <summary>What the last run recorded: seconds, frames, the share of frames that were new
+    /// (not a repeat of the one before) and whether the encoder kept up.</summary>
+    public double RecordedSeconds { get; private set; }
+    public long RecordedFrames { get; private set; }
+    public double FreshFrames { get; private set; }
+    public bool KeptUp { get; private set; } = true;
+
     public async Task RunAsync(
         WallpaperEngineInstall we,
         string projectJsonPath,
@@ -100,7 +107,12 @@ public sealed class RecordingSession
             // 4. The song's duration fixes the video's total frame count, so audio and
             //    video always end up exactly the same length.
             audio = new AudioPlayer(audioPath, playDeviceId);
-            long totalFrames = (long)Math.Ceiling(audio.Duration.TotalSeconds * settings.Fps);
+            double seconds = Math.Max(0, audio.Duration.TotalSeconds - settings.StartSeconds);
+            if (settings.DurationSeconds is double wanted) seconds = Math.Min(seconds, wanted);
+            if (seconds <= 0) throw new InvalidOperationException("The recording would start after the end of the song.");
+            if (settings.StartSeconds > 0) audio.SeekTo(TimeSpan.FromSeconds(settings.StartSeconds));
+            var length = TimeSpan.FromSeconds(seconds);
+            long totalFrames = (long)Math.Ceiling(seconds * settings.Fps);
             ffmpeg.Start(ffmpegPath, settings, audioPath, outputPath, capture.Width, capture.Height);
 
             // Bounded frame queue between the sampler (fixed cadence) and the writer
@@ -118,6 +130,7 @@ public sealed class RecordingSession
             var clock = Stopwatch.StartNew();
 
             NativeMethods.TimeBeginPeriod(1); // 1 ms clock: no cadence micro-stutter
+            long lastFrame = capture.FramesArrived, fresh = 0;
             using var pump = CancellationTokenSource.CreateLinkedTokenSource(ct);
             Exception? writerError = null;
 
@@ -157,6 +170,8 @@ public sealed class RecordingSession
 
                             if (!spare.TryTake(out var buf)) buf = new byte[frameBytes];
                             capture.TryCopyLatest(buf); // no new frame -> repeat the last one
+                            long arrived = capture.FramesArrived;
+                            if (arrived != lastFrame) { fresh++; lastFrame = arrived; }
 
                             // Live preview: downscaled snapshot ~5×/s so the user can SEE
                             // what's being recorded and cancel early if it's not reacting.
@@ -174,12 +189,12 @@ public sealed class RecordingSession
                             {
                                 var done = TimeSpan.FromSeconds(i / (double)settings.Fps);
                                 // If the encoder can't keep up the video will judder — warn.
-                                if (aheadMs < -1000) behindWarned = true;
+                                if (aheadMs < -1000) { behindWarned = true; KeptUp = false; }
                                 string warn = behindWarned
                                     ? "  ⚠ your PC can't keep up — try a GPU encoder or lower resolution/FPS"
                                     : "";
                                 progress.Report(((double)i / totalFrames,
-                                    $"Recording... {done:mm\\:ss} / {audio.Duration:mm\\:ss}{warn}"));
+                                    $"Recording... {done:mm\\:ss} / {length:mm\\:ss}{warn}"));
                             }
 
                             // Fixed cadence: sleep until the next frame's theoretical instant.
@@ -220,6 +235,9 @@ public sealed class RecordingSession
             if (exitCode != 0)
                 throw new InvalidOperationException("FFmpeg exited with an error:\n" + ffmpeg.TailLog(15));
 
+            RecordedSeconds = seconds;
+            RecordedFrames = totalFrames;
+            FreshFrames = totalFrames > 0 ? (double)fresh / totalFrames : 0;
             progress.Report((1, "Done!"));
             succeeded = true;
         }

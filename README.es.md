@@ -55,6 +55,23 @@ Siempre recorta el **área máxima** de la relación elegida desde el centro de 
 - **Cerrar la ventana del wallpaper al terminar** — usa el comando `closeWallpaper` del propio Wallpaper Engine, así WE y tu fondo de escritorio siguen funcionando.
 - **Detección automática de codificador** — al arrancar, la app prueba FFmpeg y preselecciona el mejor codificador por hardware disponible (NVENC → Quick Sync → AMF), con x264 como respaldo.
 
+## Desde la línea de comandos
+
+Sin argumentos, WEVG abre su ventana. Con una orden, trabaja sin ella: sirve para grabar varios fondos seguidos o para manejarlo desde otro programa.
+
+```powershell
+# Graba el fondo mientras suena la canción
+Start-Process .\WEVG.exe -Wait -NoNewWindow -ArgumentList 'record --wallpaper "Mi fondo" --audio "C:\musica\tema.wav" --out "C:\videos\tema.mp4" --size 1920x1080 --fps 60'
+
+# Solo de 0:45 a 1:15
+Start-Process .\WEVG.exe -Wait -NoNewWindow -ArgumentList 'record --wallpaper "Mi fondo" --audio "C:\musica\tema.wav" --out "C:\videos\trozo.mp4" --from 45 --duration 30'
+```
+
+- `record` graba el fondo, `cover` guarda una imagen, `list` enseña los fondos instalados y `devices`, los dispositivos de sonido. `WEVG --help` los explica con todas sus opciones.
+- `--wallpaper` admite un `project.json`, su carpeta o el título exacto de un fondo instalado. Los que vienen del Workshop se rechazan salvo que añadas `--allow-workshop`: son de otra persona, así que úsalo solo en privado o con el permiso de su autor.
+- `--json` escribe un objeto JSON por línea (progreso, avisos y resultado) y deja cancelar escribiendo `cancel` en la entrada. Cada fallo tiene su código de salida.
+- La canción suena de verdad y se tarda lo que dure, igual que con la ventana: es lo que escucha el fondo.
+
 ## Calidad
 
 - **Vídeo**: x264 con CRF configurable (16 por defecto ≈ visualmente transparente; 0 = sin pérdida) o codificadores por GPU (NVENC / Quick Sync / AMF). Para 4K o 60 fps se recomienda GPU: la codificación es en tiempo real y, si no llega, el vídeo mantiene la duración correcta pero puede repetir frames (la app te avisa en vivo si ocurre).

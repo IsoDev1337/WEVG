@@ -14,10 +14,15 @@
     <ApplicationIcon>assets\logo.ico</ApplicationIcon>
     <!-- Bundle WPF native libs into the single-file exe so it's truly standalone -->
     <IncludeNativeLibrariesForSelfExtract>true</IncludeNativeLibrariesForSelfExtract>
-    <Version>2.1.1</Version>
+    <Version>2.2.0</Version>
     <!-- Allows building the Windows TFM from Linux/macOS too (CI) -->
     <EnableWindowsTargeting>true</EnableWindowsTargeting>
   </PropertyGroup>
+
+  <ItemGroup>
+    <!-- The tests are a separate project that lives inside this folder -->
+    <Compile Remove="tests\**" />
+  </ItemGroup>
 
   <ItemGroup>
     <!-- Logo: window icon and header image -->
