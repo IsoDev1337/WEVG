@@ -265,7 +265,10 @@ public sealed class RecordingSession
             int exitCode = await Task.Run(() => ffmpeg.Finish(TimeSpan.FromMinutes(2)));
 
             if (canceled)
+            {
+                if (exitCode != 0) try { File.Delete(outputPath); } catch { }
                 throw new OperationCanceledException(ct); // file is finalized; caller decides keep/delete
+            }
             if (exitCode != 0)
                 throw new InvalidOperationException("FFmpeg exited with an error:\n" + ffmpeg.TailLog(15));
 

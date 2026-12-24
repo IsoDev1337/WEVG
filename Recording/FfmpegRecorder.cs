@@ -171,7 +171,13 @@ public sealed class FfmpegRecorder : IDisposable
     /// <summary>Stops FFmpeg at once, leaving the file unfinished. Also what unblocks a WriteFrame it no longer reads.</summary>
     public void Kill()
     {
-        try { if (_process is { HasExited: false }) _process.Kill(); } catch { }
+        try
+        {
+            if (_process is not { HasExited: false }) return;
+            _process.Kill();
+            _process.WaitForExit(3000); // until it's gone, its file can't be deleted
+        }
+        catch { }
     }
 
     /// <summary>Last lines of FFmpeg's log, for useful error messages.</summary>
