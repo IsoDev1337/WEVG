@@ -60,6 +60,18 @@ internal sealed class PutBack
         Forget();
     }
 
+    /// <summary>The same, when WEVG starts: nobody should have to record again to get their speakers back.</summary>
+    public static void AtStart()
+    {
+        try
+        {
+            if (!File.Exists(FilePath)) return;
+            using var only = OnlyOne.TryEnter();
+            if (only != null) FromLastTime();     // null: the note belongs to a recording that is still going
+        }
+        catch { /* WEVG has to open anyway */ }
+    }
+
     public static string? NameOf(uint pid)
     {
         try { using var p = Process.GetProcessById((int)pid); return p.ProcessName; }

@@ -19,6 +19,8 @@ public partial class MainWindow : Window
     private WallpaperInfo? _wallpaper;
     private string? _ffmpegPath;
     private CancellationTokenSource? _cts;
+    private CancellationTokenSource? _coverCts;
+    private bool _closeWhenDone;     // closed in the middle of a recording or a cover
     private UserPrefs _prefs = new();
     private bool _applyingPrefs;     // suppresses SelectionChanged while loading prefs
     private bool _encoderUserSet;    // true once the user (or saved prefs) picked an encoder
@@ -73,7 +75,17 @@ public partial class MainWindow : Window
             WallpaperTitleText.Text = "Couldn't detect the active wallpaper — pick it manually.";
     }
 
-    private void Window_Closing(object sender, System.ComponentModel.CancelEventArgs e) => SavePrefs();
+    private void Window_Closing(object sender, System.ComponentModel.CancelEventArgs e)
+    {
+        SavePrefs();
+        // Closing right now would leave the PC with the recording's silent device as its default and the wallpaper
+        // window open: stop first, let everything go back to its place, and close then.
+        if ((_cts ?? _coverCts) is not { } running) return;
+        e.Cancel = true;
+        _closeWhenDone = true;
+        StatusText.Text = "Stopping, and putting your PC back as it was...";
+        running.Cancel();
+    }
 
     // ---- Preferences ----------------------------------------------------------
 
@@ -449,6 +461,7 @@ public partial class MainWindow : Window
             LivePreviewPanel.Visibility = Visibility.Collapsed;
             LivePreviewImage.Source = null;
         }
+        if (_closeWhenDone) Close();
     }
 
     // ---- Cover screenshot --------------------------------------------------------
@@ -465,7 +478,7 @@ public partial class MainWindow : Window
 
     private async void Cover_Click(object sender, RoutedEventArgs e)
     {
-        if (_cts != null) return; // a recording is in progress
+        if (_cts != null || _coverCts != null) return; // a recording is in progress
         if (_install == null || _wallpaper == null) { ResultDialog.Show(this, "Select a wallpaper first.", "", success: false); return; }
 
         var res = ((ComboBoxItem)ResolutionCombo.SelectedItem).Tag!.ToString()!.Split('x');
@@ -505,16 +518,18 @@ public partial class MainWindow : Window
         GenerateButton.IsEnabled = false;
         SetInputsEnabled(false);
         var progress = new Progress<string>(s => StatusText.Text = s);
+        _coverCts = new CancellationTokenSource();
 
         try
         {
             await new RecordingSession().CaptureScreenshotAsync(
-                _install, _wallpaper.ProjectJsonPath, settings, outputPath, progress, CancellationToken.None);
+                _install, _wallpaper.ProjectJsonPath, settings, outputPath, progress, _coverCts.Token);
 
             StatusText.Text = $"✔ Cover saved: {outputPath}";
             if (ResultDialog.Show(this, "Cover image saved", Path.GetFileName(outputPath), "Open folder"))
                 Process.Start("explorer.exe", $"/select,\"{outputPath}\"");
         }
+        catch (OperationCanceledException) { StatusText.Text = "Canceled."; }
         catch (Exception ex)
         {
             StatusText.Text = "Error.";
@@ -522,10 +537,13 @@ public partial class MainWindow : Window
         }
         finally
         {
+            _coverCts.Dispose();
+            _coverCts = null;
             CoverButton.IsEnabled = true;
             GenerateButton.IsEnabled = true;
             SetInputsEnabled(true);
         }
+        if (_closeWhenDone) Close();
     }
 
     private void SetInputsEnabled(bool enabled)

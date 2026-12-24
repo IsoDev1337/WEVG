@@ -236,11 +236,22 @@ public sealed class RecordingSession
             keepApps?.Dispose();
 
             bool canceled = ct.IsCancellationRequested;
-            if (broken != null || (canceled && !settings.FinishOnCancel)) ffmpeg.Kill();
+            bool killed = broken != null || (canceled && !settings.FinishOnCancel);
+            if (killed) ffmpeg.Kill();
             // A hung FFmpeg keeps the writer waiting forever: past a while, killing it is what frees both.
-            else if (await Task.WhenAny(writer, Task.Delay(TimeSpan.FromSeconds(canceled ? 10 : 60))) != writer) ffmpeg.Kill();
+            else if (await Task.WhenAny(writer, Task.Delay(TimeSpan.FromSeconds(canceled ? 10 : 60))) != writer)
+            {
+                killed = true;
+                ffmpeg.Kill();
+            }
             await writer;
-            if (canceled && !settings.FinishOnCancel) throw new OperationCanceledException(ct);
+            if (canceled && (killed || writerError != null))
+            {
+                // Cut off, the file can't be played: there's no part to offer.
+                ffmpeg.Dispose();
+                try { File.Delete(outputPath); } catch { }
+                throw new OperationCanceledException(ct);
+            }
             if (broken != null) throw new InvalidOperationException(broken + "\n" + ffmpeg.TailLog(15));
             if (writerError != null)
                 throw writerError as IOException != null

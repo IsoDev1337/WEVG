@@ -71,7 +71,7 @@ Start-Process .\WEVG.exe -Wait -NoNewWindow -ArgumentList 'record --wallpaper "M
 - `--wallpaper` takes a `project.json`, its folder or the exact title of an installed wallpaper. The ones from the Workshop are refused unless you add `--allow-workshop`: they belong to someone else, so use it only privately or with their author's permission.
 - `--json` writes one JSON object per line (progress, warnings and result) and lets you cancel by writing `cancel` to its input. Keep that input open until it's done: closing it cancels too, so WEVG doesn't go on alone if the other program dies. The exit code says what failed (`WEVG --help` lists them).
 - It doesn't download FFmpeg, as the window does: it has to be next to `WEVG.exe`, on PATH or in `--ffmpeg`.
-- Only one recording at a time, with or without the window. If WEVG is killed halfway, the next recording first puts back the sound device and the wallpaper there were before.
+- Only one recording at a time, with or without the window. If WEVG is killed halfway, the next time it starts it puts back the sound device and the wallpaper there were before.
 - The song really plays and it takes as long as it lasts, same as with the window: it's what the wallpaper listens to.
 
 ## Quality
@@ -84,7 +84,7 @@ Start-Process .\WEVG.exe -Wait -NoNewWindow -ArgumentList 'record --wallpaper "M
 - **Don't minimize** the wallpaper window during recording if it's visible (Windows doesn't compose minimized windows). It can be covered by other windows without issue.
 - On Windows 10 a yellow capture border may appear around the window (it doesn't show in the video).
 - **application**-type wallpapers can't be opened in a window; *scene*, *video* and *web* types work.
-- Audio-reactive wallpapers react to whatever plays through the default output device, so the song plays out loud while recording. To record silently anyway, set up a virtual audio cable (e.g. VB-Cable) as the default device.
+- Audio-reactive wallpapers react to whatever plays through the default output device, so the song has to play through an active output while recording. To not hear it, pick an output with nothing connected (a monitor's HDMI, or a virtual audio cable such as VB-Cable) and what you're listening to stays on yours.
 - Respect the rights of Workshop wallpaper authors and of the music you use.
 
 ## Build from source
