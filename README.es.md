@@ -69,7 +69,9 @@ Start-Process .\WEVG.exe -Wait -NoNewWindow -ArgumentList 'record --wallpaper "M
 
 - `record` graba el fondo, `cover` guarda una imagen, `list` enseña los fondos instalados y `devices`, los dispositivos de sonido. `WEVG --help` los explica con todas sus opciones.
 - `--wallpaper` admite un `project.json`, su carpeta o el título exacto de un fondo instalado. Los que vienen del Workshop se rechazan salvo que añadas `--allow-workshop`: son de otra persona, así que úsalo solo en privado o con el permiso de su autor.
-- `--json` escribe un objeto JSON por línea (progreso, avisos y resultado) y deja cancelar escribiendo `cancel` en la entrada. Cada fallo tiene su código de salida.
+- `--json` escribe un objeto JSON por línea (progreso, avisos y resultado) y deja cancelar escribiendo `cancel` en la entrada. Mantén esa entrada abierta hasta que acabe: cerrarla también cancela, para que WEVG no siga solo si el otro programa se cae. El código de salida dice qué ha fallado (`WEVG --help` los lista).
+- No descarga FFmpeg, como sí hace la ventana: tiene que estar junto a `WEVG.exe`, en el PATH o en `--ffmpeg`.
+- Solo una grabación a la vez, con o sin ventana. Si matan a WEVG a medias, la siguiente grabación devuelve antes el dispositivo de sonido y el fondo que había.
 - La canción suena de verdad y se tarda lo que dure, igual que con la ventana: es lo que escucha el fondo.
 
 ## Calidad

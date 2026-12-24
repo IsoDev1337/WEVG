@@ -12,6 +12,8 @@ permissions:
 
 jobs:
   check:
+    # A pull request from this same repo was already checked when its branch was pushed.
+    if: github.event_name == 'push' || github.event.pull_request.head.repo.full_name != github.repository
     runs-on: windows-latest
     timeout-minutes: 15
     steps:
@@ -21,9 +23,15 @@ jobs:
         with:
           dotnet-version: 8.0.x
 
-      - name: Command line tests
+      - name: Tests
         working-directory: tests
-        run: dotnet run
+        shell: pwsh
+        run: |
+          choco install ffmpeg -y --no-progress | Out-Null
+          $env:WEVG_FFMPEG = (Get-ChildItem C:\ProgramData\chocolatey\lib\ffmpeg* -Recurse -Filter ffmpeg.exe | Select-Object -First 1).FullName
+          Write-Host "ffmpeg: $env:WEVG_FFMPEG"
+          # With an open pipe as input, like a program driving WEVG: nothing it launches may wait on it.
+          dotnet run
 
       - name: Publish
         run: dotnet publish WEVG.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:EnableCompressionInSingleFile=true -p:DebugType=None

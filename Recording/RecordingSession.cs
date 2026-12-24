@@ -44,9 +44,11 @@ public sealed class RecordingSession
         IProgress<ImageSource>? preview,
         CancellationToken ct)
     {
+        using var only = OnlyOne.Enter();
+        await Task.Run(PutBack.FromLastTime, ct);
         _we = we;
         // Snapshot what's on each monitor BEFORE touching anything, to restore it later.
-        _desktopWallpapers = WallpaperEngineLocator.GetCurrentWallpapers(we);
+        var putBack = TakeNote(we);
 
         using var ffmpeg = new FfmpegRecorder();
         WindowCapture? capture = null;
@@ -67,7 +69,11 @@ public sealed class RecordingSession
                 // Pin the apps currently playing to the user's REAL device first, so
                 // they keep sounding there when the default flips to the silent one.
                 keepApps = new KeepAppsAudibleScope();
-                audioRoute = new DefaultAudioDeviceScope(playDeviceId);
+                putBack.RecordingDevice = playDeviceId;
+                putBack.Devices = DefaultAudioDeviceScope.Current();
+                putBack.PinnedApps = keepApps.Apps;
+                putBack.Save();
+                audioRoute = new DefaultAudioDeviceScope(playDeviceId, putBack.Devices);
 
                 if (audioRoute.Switched)
                 {
@@ -112,8 +118,8 @@ public sealed class RecordingSession
             if (seconds <= 0) throw new InvalidOperationException("The recording would start after the end of the song.");
             if (settings.StartSeconds > 0) audio.SeekTo(TimeSpan.FromSeconds(settings.StartSeconds));
             var length = TimeSpan.FromSeconds(seconds);
-            long totalFrames = (long)Math.Ceiling(seconds * settings.Fps);
-            ffmpeg.Start(ffmpegPath, settings, audioPath, outputPath, capture.Width, capture.Height);
+            long totalFrames = Math.Max(1, (long)Math.Ceiling(seconds * settings.Fps - 1e-6)); // 0.28 s at 25 fps are 7 frames, not 8
+            ffmpeg.Start(ffmpegPath, settings, audioPath, outputPath, capture.Width, capture.Height, seconds);
 
             // Bounded frame queue between the sampler (fixed cadence) and the writer
             // (FFmpeg's stdin): brief encoder hiccups no longer disturb frame timing.
@@ -133,6 +139,7 @@ public sealed class RecordingSession
             long lastFrame = capture.FramesArrived, fresh = 0;
             using var pump = CancellationTokenSource.CreateLinkedTokenSource(ct);
             Exception? writerError = null;
+            string? broken = null; // why it's not worth going on: what comes next would be a wrong video
 
             var writer = Task.Run(() =>
             {
@@ -148,7 +155,7 @@ public sealed class RecordingSession
                 catch (Exception ex)
                 {
                     writerError = ex;
-                    pump.Cancel(); // unblock the sampler right away
+                    try { pump.Cancel(); } catch { } // unblock the sampler right away
                 }
             });
 
@@ -159,6 +166,7 @@ public sealed class RecordingSession
                     try
                     {
                         Thread.CurrentThread.Priority = ThreadPriority.Highest;
+                        NativeMethods.SetThreadExecutionState(NativeMethods.ES_CONTINUOUS | NativeMethods.ES_SYSTEM_REQUIRED | NativeMethods.ES_DISPLAY_REQUIRED);
                         var token = pump.Token;
                         double frameMs = 1000.0 / settings.Fps;
                         bool behindWarned = false;
@@ -181,12 +189,17 @@ public sealed class RecordingSession
                                 preview.Report(BuildPreview(buf, capture.Width, capture.Height, capture.Stride));
                             }
 
-                            queue.Add(buf, token);      // blocks only if the encoder is truly saturated
+                            // Blocks only if the encoder is truly saturated, and not forever if it hangs.
+                            if (!queue.TryAdd(buf, 30_000, token)) { broken = "FFmpeg stopped taking frames."; return; }
 
                             double aheadMs = (i + 1) * frameMs - clock.Elapsed.TotalMilliseconds;
 
                             if (i % settings.Fps == 0)
                             {
+                                // Without these, the video would go on with a frozen picture or a wallpaper that hears nothing.
+                                if (!NativeMethods.IsWindow(_hwnd)) { broken = "The wallpaper window closed while recording."; return; }
+                                if (audio.Failure != null) { broken = $"The song stopped playing: {audio.Failure.Message}"; return; }
+
                                 var done = TimeSpan.FromSeconds(i / (double)settings.Fps);
                                 // If the encoder can't keep up the video will judder — warn.
                                 if (aheadMs < -1000) { behindWarned = true; KeptUp = false; }
@@ -203,6 +216,7 @@ public sealed class RecordingSession
                     }
                     finally
                     {
+                        NativeMethods.SetThreadExecutionState(NativeMethods.ES_CONTINUOUS);
                         queue.CompleteAdding(); // always lets the writer drain and finish
                     }
                 }, CancellationToken.None);
@@ -216,19 +230,28 @@ public sealed class RecordingSession
                 NativeMethods.TimeEndPeriod(1);
             }
 
+            // From here on nobody needs to hear the song: the user gets their device back now, not after FFmpeg finishes.
+            audio.Stop();
+            audioRoute?.Dispose();
+            keepApps?.Dispose();
+
+            bool canceled = ct.IsCancellationRequested;
+            if (broken != null || (canceled && !settings.FinishOnCancel)) ffmpeg.Kill();
+            // A hung FFmpeg keeps the writer waiting forever: past a while, killing it is what frees both.
+            else if (await Task.WhenAny(writer, Task.Delay(TimeSpan.FromSeconds(canceled ? 10 : 60))) != writer) ffmpeg.Kill();
             await writer;
+            if (canceled && !settings.FinishOnCancel) throw new OperationCanceledException(ct);
+            if (broken != null) throw new InvalidOperationException(broken + "\n" + ffmpeg.TailLog(15));
             if (writerError != null)
                 throw writerError as IOException != null
                     ? new InvalidOperationException("FFmpeg closed the pipe:\n" + ffmpeg.TailLog(15))
                     : writerError;
 
-            // 6. Closing stdin makes FFmpeg finalize the container; -shortest trims to the
-            //    captured length. We do this even on cancel, so a kept partial file is a
+            // 6. Closing stdin makes FFmpeg finalize the container, trimmed to the recorded
+            //    length. We do this even on cancel, so a kept partial file is a
             //    real, playable video (not a truncated mp4 with no moov atom).
-            bool canceled = ct.IsCancellationRequested;
             progress.Report((1, canceled ? "Finishing the partial file..." : "Finalizing file..."));
-            audio.Stop();
-            int exitCode = ffmpeg.Finish(TimeSpan.FromMinutes(2));
+            int exitCode = await Task.Run(() => ffmpeg.Finish(TimeSpan.FromMinutes(2)));
 
             if (canceled)
                 throw new OperationCanceledException(ct); // file is finalized; caller decides keep/delete
@@ -252,7 +275,16 @@ public sealed class RecordingSession
             // Runs off the UI thread because it waits for WE to process the command.
             if (!succeeded || settings.CloseWindowWhenDone)
                 await Task.Run(CloseWindowAndRestoreDesktop);
+            PutBack.Forget();
         }
+    }
+
+    private PutBack TakeNote(WallpaperEngineInstall we)
+    {
+        _desktopWallpapers = WallpaperEngineLocator.GetCurrentWallpapers(we);
+        var note = new PutBack { Wallpapers = _desktopWallpapers.ToDictionary(w => w.MonitorIndex, w => w.ProjectJsonPath) };
+        note.Save();
+        return note;
     }
 
     /// <summary>
@@ -267,8 +299,10 @@ public sealed class RecordingSession
         IProgress<string> progress,
         CancellationToken ct)
     {
+        using var only = OnlyOne.Enter();
+        await Task.Run(PutBack.FromLastTime, ct);
         _we = we;
-        _desktopWallpapers = WallpaperEngineLocator.GetCurrentWallpapers(we);
+        TakeNote(we);
 
         WindowCapture? capture = null;
         bool succeeded = false;
@@ -300,6 +334,7 @@ public sealed class RecordingSession
             capture?.Dispose();
             if (!succeeded || settings.CloseWindowWhenDone)
                 await Task.Run(CloseWindowAndRestoreDesktop);
+            PutBack.Forget();
         }
     }
 
@@ -312,6 +347,9 @@ public sealed class RecordingSession
     private async Task OpenAndPositionWindowAsync(string projectJsonPath, int width, int height,
         bool hide, CancellationToken ct)
     {
+        // One left open by an earlier recording would be found at once, still showing the old wallpaper.
+        await Task.Run(() => CloseWindow(_we!, NativeMethods.FindWindow(null, CaptureWindowTitle)), ct);
+
         RunWeCommand(_we!,
             $"-control openWallpaper -file \"{projectJsonPath}\" " +
             $"-playInWindow \"{CaptureWindowTitle}\" -width {width} -height {height}");
@@ -406,19 +444,38 @@ public sealed class RecordingSession
     private void CloseWindowAndRestoreDesktop()
     {
         if (_we == null) return;
+        // Canceled while waiting for it, the window may have opened since without anyone noting it down.
+        CloseWindow(_we, _hwnd != IntPtr.Zero ? _hwnd : NativeMethods.FindWindow(null, CaptureWindowTitle));
+        RestoreDesktop(_we, _desktopWallpapers);
+    }
 
+    /// <summary>The window of a recording that was killed, and the wallpapers there were before it.</summary>
+    internal static void CloseLeftoverWindow(WallpaperEngineInstall we, List<(int MonitorIndex, string ProjectJsonPath)> wallpapers)
+    {
+        IntPtr window = NativeMethods.FindWindow(null, CaptureWindowTitle);
+        if (window == IntPtr.Zero) return;
+        CloseWindow(we, window);
+        RestoreDesktop(we, wallpapers);
+    }
+
+    private static void CloseWindow(WallpaperEngineInstall we, IntPtr window)
+    {
+        if (window == IntPtr.Zero || !NativeMethods.IsWindow(window)) return;
         // 1) WE's own command for the named window.
-        try { RunWeCommand(_we, $"-control closeWallpaper -playInWindow \"{CaptureWindowTitle}\""); } catch { }
+        try { RunWeCommand(we, $"-control closeWallpaper -playInWindow \"{CaptureWindowTitle}\""); } catch { }
 
         // 2) If it survived, close just that window (precise target, nothing else).
-        for (int i = 0; i < 15 && _hwnd != IntPtr.Zero && NativeMethods.IsWindow(_hwnd); i++)
-            Thread.Sleep(100);
-        if (_hwnd != IntPtr.Zero && NativeMethods.IsWindow(_hwnd))
-            try { NativeMethods.PostMessage(_hwnd, NativeMethods.WM_CLOSE, IntPtr.Zero, IntPtr.Zero); } catch { }
+        for (int i = 0; i < 15 && NativeMethods.IsWindow(window); i++) Thread.Sleep(100);
+        if (!NativeMethods.IsWindow(window)) return;
+        try { NativeMethods.PostMessage(window, NativeMethods.WM_CLOSE, IntPtr.Zero, IntPtr.Zero); } catch { }
+        for (int i = 0; i < 10 && NativeMethods.IsWindow(window); i++) Thread.Sleep(100);
+    }
 
-        // 3) Put back what each monitor had, so the desktop ends up exactly as it was.
-        foreach (var (monitor, project) in _desktopWallpapers)
-            try { RunWeCommand(_we, $"-control openWallpaper -file \"{project}\" -monitor {monitor}"); } catch { }
+    /// <summary>Puts back what each monitor had, so the desktop ends up exactly as it was.</summary>
+    private static void RestoreDesktop(WallpaperEngineInstall we, List<(int MonitorIndex, string ProjectJsonPath)> wallpapers)
+    {
+        foreach (var (monitor, project) in wallpapers)
+            try { RunWeCommand(we, $"-control openWallpaper -file \"{project}\" -monitor {monitor}"); } catch { }
     }
 
     private static void RunWeCommand(WallpaperEngineInstall we, string arguments)

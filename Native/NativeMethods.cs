@@ -37,6 +37,14 @@ internal static class NativeMethods
     [DllImport("user32.dll")]
     public static extern bool IsWindow(IntPtr hWnd);
 
+    // Keeps the screen on while recording: with the display off, Windows stops composing the window being captured.
+    public const uint ES_CONTINUOUS = 0x80000000;
+    public const uint ES_SYSTEM_REQUIRED = 0x00000001;
+    public const uint ES_DISPLAY_REQUIRED = 0x00000002;
+
+    [DllImport("kernel32.dll")]
+    public static extern uint SetThreadExecutionState(uint flags);
+
     // 1 ms timer resolution for Thread.Sleep: without it the frame clock has ~15 ms
     // of error per frame and the video comes out with micro-stutter.
     [DllImport("winmm.dll", EntryPoint = "timeBeginPeriod")]

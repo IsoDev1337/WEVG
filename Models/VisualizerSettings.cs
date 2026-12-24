@@ -45,6 +45,9 @@ public class VisualizerSettings
     /// re-applied afterwards in case WE also stopped it).</summary>
     public bool CloseWindowWhenDone { get; set; } = true;
 
+    /// <summary>On cancel, finish the file with what was recorded so far, so the user can keep it.</summary>
+    public bool FinishOnCancel { get; set; } = true;
+
     /// <summary>The container follows the audio mode: MKV holds FLAC/MP3 without re-encoding.</summary>
     public string ContainerExtension => AudioMode == AudioMode.Lossless ? ".mkv" : ".mp4";
 }

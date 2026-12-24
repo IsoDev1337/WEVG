@@ -69,7 +69,9 @@ Start-Process .\WEVG.exe -Wait -NoNewWindow -ArgumentList 'record --wallpaper "M
 
 - `record` records the wallpaper, `cover` saves an image, `list` shows the installed wallpapers and `devices`, the sound devices. `WEVG --help` explains them with all their options.
 - `--wallpaper` takes a `project.json`, its folder or the exact title of an installed wallpaper. The ones from the Workshop are refused unless you add `--allow-workshop`: they belong to someone else, so use it only privately or with their author's permission.
-- `--json` writes one JSON object per line (progress, warnings and result) and lets you cancel by writing `cancel` to its input. Each failure has its own exit code.
+- `--json` writes one JSON object per line (progress, warnings and result) and lets you cancel by writing `cancel` to its input. Keep that input open until it's done: closing it cancels too, so WEVG doesn't go on alone if the other program dies. The exit code says what failed (`WEVG --help` lists them).
+- It doesn't download FFmpeg, as the window does: it has to be next to `WEVG.exe`, on PATH or in `--ffmpeg`.
+- Only one recording at a time, with or without the window. If WEVG is killed halfway, the next recording first puts back the sound device and the wallpaper there were before.
 - The song really plays and it takes as long as it lasts, same as with the window: it's what the wallpaper listens to.
 
 ## Quality

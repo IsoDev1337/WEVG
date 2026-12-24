@@ -1,5 +1,8 @@
 using System.Globalization;
+using System.Diagnostics;
 using WEVG.Cli;
+using WEVG.Models;
+using WEVG.Recording;
 
 int failures = 0;
 void Check(bool ok, string what)
@@ -59,8 +62,58 @@ try { o.SecondsToRecord(50); Check(false, "starting past the end: accepted"); }
 catch (CliException ex) { Check(ex.Message.Contains("50"), "starting past the end"); }
 
 Check(!CliOptions.IsCli([]) && CliOptions.IsCli(["list"]), "no arguments opens the window");
+string temp = Path.Combine(Path.GetTempPath(), "wevg-tests-" + Guid.NewGuid().ToString("N"));
+Directory.CreateDirectory(temp);
+string dropped = Path.Combine(temp, "song.wav");
+File.WriteAllText(dropped, "");
+Check(!CliOptions.IsCli([dropped, temp]), "files and folders dropped on the exe open the window");
+Check(CliOptions.IsCli(["record", dropped]), "a command with a file isn't a drop");
+using (var first = OnlyOne.TryEnter(temp))
+{
+    Check(first != null, "the first recording gets in");
+    Check(OnlyOne.TryEnter(temp) == null, "a second one at the same time doesn't");
+}
+using (var next = OnlyOne.TryEnter(temp)) Check(next != null, "the next one gets in when the first is done");
+Directory.Delete(temp, recursive: true);
+Check(!CliOptions.WantsHelp([.. basic, "--device", "help"]), "a value called help isn't asking for help");
 Check(CliOptions.WantsHelp(["record", "--help"]), "help inside a command");
 foreach (var command in CliOptions.Commands) Check(CliOptions.Help.Contains($"WEVG {command}"), $"{command} isn't in the help");
+
+// With an ffmpeg at hand (WEVG_FFMPEG), a stretch of a longer song: the sound must stop where the video does.
+if (Environment.GetEnvironmentVariable("WEVG_FFMPEG") is { Length: > 0 } ffmpeg)
+{
+    string folder = Directory.CreateTempSubdirectory("wevg-ffmpeg").FullName;
+    string Run(string program, string arguments)
+    {
+        using var p = Process.Start(new ProcessStartInfo(program, arguments) { RedirectStandardOutput = true, RedirectStandardError = true, RedirectStandardInput = true })!;
+        p.StandardInput.Close();
+        var errors = p.StandardError.ReadToEndAsync();
+        string output = p.StandardOutput.ReadToEnd();
+        p.WaitForExit();
+        return output + errors.Result;
+    }
+    string wav = Path.Combine(folder, "song.wav"), mp3 = Path.Combine(folder, "song.mp3");
+    Run(ffmpeg, $"-y -f lavfi -i sine=frequency=220:duration=30 \"{wav}\"");
+    Run(ffmpeg, $"-y -i \"{wav}\" \"{mp3}\"");
+    foreach (var (song, mode) in new[] { (wav, AudioMode.Aac320), (wav, AudioMode.Lossless), (mp3, AudioMode.Lossless), (mp3, AudioMode.Aac320) })
+    {
+        var settings = new VisualizerSettings { Width = 64, Height = 64, Fps = 30, AudioMode = mode, StartSeconds = 12.345, Encoder = VideoEncoder.X264 };
+        string video = Path.Combine(folder, "out" + settings.ContainerExtension);
+        using var recorder = new FfmpegRecorder();
+        recorder.Start(ffmpeg, settings, song, video, 64, 64, 4);
+        for (int i = 0; i < 120; i++) recorder.WriteFrame(new byte[64 * 64 * 4]);
+        int code = recorder.Finish(TimeSpan.FromSeconds(30));
+        string found = Run(ffmpeg, $"-i \"{video}\" -map 0:a -c copy -f null -");
+        var time = System.Text.RegularExpressions.Regex.Matches(found, @"time=00:00:(\d\d\.\d\d)").LastOrDefault();
+        double sound = time == null ? -1 : double.Parse(time.Groups[1].Value, CultureInfo.InvariantCulture);
+        Check(code == 0 && Math.Abs(sound - 4) < 0.06, $"{Path.GetExtension(song)} to {settings.ContainerExtension}: {sound} s of sound for 4 s of video");
+    }
+    var asked = Stopwatch.StartNew();
+    await FfmpegRecorder.DetectBestEncoderAsync(ffmpeg);
+    Check(asked.Elapsed < TimeSpan.FromSeconds(12), $"looking for an encoder took {asked.Elapsed.TotalSeconds:0} s: ffmpeg is waiting for something");
+    Directory.Delete(folder, recursive: true);
+}
+else Console.WriteLine("Without WEVG_FFMPEG, the ffmpeg checks are skipped.");
 
 Console.WriteLine(failures == 0 ? "All good." : $"{failures} failed.");
 return failures;

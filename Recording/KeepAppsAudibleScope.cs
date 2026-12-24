@@ -17,6 +17,9 @@ internal sealed class KeepAppsAudibleScope : IDisposable
     private readonly AppAudioPolicy? _policy;
     private readonly List<uint> _pinned = new();
 
+    /// <summary>The programs pinned, by name: what a later run needs to release them if this one is killed.</summary>
+    public List<string> Apps { get; } = new();
+
     public KeepAppsAudibleScope()
     {
         try
@@ -40,7 +43,10 @@ internal sealed class KeepAppsAudibleScope : IDisposable
                 if (_policy.HasRenderPin(pid)) continue; // the user pinned it themselves
 
                 if (_policy.SetRenderDevice(pid, current.ID))
+                {
                     _pinned.Add(pid);
+                    if (PutBack.NameOf(pid) is { } name) Apps.Add(name);
+                }
             }
         }
         catch { /* never block a recording over audio-comfort plumbing */ }
@@ -51,5 +57,15 @@ internal sealed class KeepAppsAudibleScope : IDisposable
         if (_policy == null) return;
         foreach (uint pid in _pinned)
             _policy.SetRenderDevice(pid, null); // back to "follow the default"
+        _pinned.Clear();
+    }
+
+    /// <summary>Releases the pins of a recording that didn't get to do it itself.</summary>
+    public static void Release(List<string> apps)
+    {
+        if (apps.Count == 0 || AppAudioPolicy.TryCreate() is not { } policy) return;
+        foreach (string app in apps.Distinct())
+            foreach (var process in System.Diagnostics.Process.GetProcessesByName(app))
+                using (process) policy.SetRenderDevice((uint)process.Id, null);
     }
 }

@@ -10,6 +10,9 @@
 
   <ItemGroup>
     <Compile Include="..\Cli\CliOptions.cs" />
+    <Compile Include="..\Recording\OnlyOne.cs" />
+    <Compile Include="..\Recording\FfmpegRecorder.cs" />
+    <Compile Include="..\Models\VisualizerSettings.cs" />
   </ItemGroup>
 
 </Project>

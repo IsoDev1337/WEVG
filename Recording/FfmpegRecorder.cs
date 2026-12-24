@@ -38,11 +38,11 @@ public sealed class FfmpegRecorder : IDisposable
     /// vary), by encoding a couple of synthetic frames. GPU encoders are preferred:
     /// they keep up with real-time 1080p/60+ effortlessly, which CPU x264 may not.
     /// </summary>
-    public static async Task<VideoEncoder> DetectBestEncoderAsync(string ffmpegPath)
+    public static async Task<VideoEncoder> DetectBestEncoderAsync(string ffmpegPath, CancellationToken ct = default)
     {
         foreach (var encoder in new[] { VideoEncoder.Nvenc, VideoEncoder.Qsv, VideoEncoder.Amf })
         {
-            if (await CanEncodeAsync(ffmpegPath, encoder, 1920, 1080)) return encoder;
+            if (await CanEncodeAsync(ffmpegPath, encoder, 1920, 1080, ct)) return encoder;
         }
         return VideoEncoder.X264; // always available
     }
@@ -51,7 +51,7 @@ public sealed class FfmpegRecorder : IDisposable
     /// Verifies an encoder works at a specific resolution (some GPUs reject 4K, for
     /// example) by encoding two synthetic frames. x264 always works.
     /// </summary>
-    public static async Task<bool> CanEncodeAsync(string ffmpegPath, VideoEncoder encoder, int width, int height)
+    public static async Task<bool> CanEncodeAsync(string ffmpegPath, VideoEncoder encoder, int width, int height, CancellationToken ct = default)
     {
         if (encoder == VideoEncoder.X264) return true;
         string codec = encoder switch
@@ -63,31 +63,39 @@ public sealed class FfmpegRecorder : IDisposable
         try
         {
             using var p = Process.Start(new ProcessStartInfo(ffmpegPath,
-                $"-hide_banner -loglevel error -f lavfi -i color=black:s={width}x{height}:r=30:d=0.1 " +
+                $"-nostdin -hide_banner -loglevel error -f lavfi -i color=black:s={width}x{height}:r=30:d=0.1 " +
                 $"-c:v {codec} -frames:v 2 -f null -")
             {
                 UseShellExecute = false,
                 CreateNoWindow = true,
+                // Its own input, closed right away: with ours, ffmpeg would wait on the pipe another program
+                // drives WEVG through, or swallow what it writes there.
+                RedirectStandardInput = true,
                 RedirectStandardError = true
             })!;
-            using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(15));
-            await p.WaitForExitAsync(timeout.Token);
+            p.StandardInput.Close();
+            p.ErrorDataReceived += (_, _) => { };
+            p.BeginErrorReadLine(); // drained: a full pipe would block ffmpeg
+            using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
+            timeout.CancelAfter(TimeSpan.FromSeconds(15));
+            try { await p.WaitForExitAsync(timeout.Token); }
+            finally { if (!p.HasExited) try { p.Kill(); } catch { } }
             return p.ExitCode == 0;
         }
-        catch
+        catch (Exception) when (!ct.IsCancellationRequested)
         {
             return false;
         }
     }
 
     public void Start(string ffmpegPath, VisualizerSettings s, string audioPath, string outputPath,
-        int inputWidth, int inputHeight)
+        int inputWidth, int inputHeight, double seconds)
     {
         // Quality → encoder mapping. For all of them, lower "Quality" = better.
         string vcodec = s.Encoder switch
         {
             VideoEncoder.X264 => $"-c:v libx264 -preset fast -crf {s.Quality}",
-            VideoEncoder.Nvenc => $"-c:v h264_nvenc -preset p7 -rc vbr -cq {s.Quality} -b:v 0",
+            VideoEncoder.Nvenc => $"-c:v h264_nvenc -preset p7 -rc vbr -cq {Math.Max(1, s.Quality)} -b:v 0",
             VideoEncoder.Qsv => $"-c:v h264_qsv -global_quality {Math.Max(1, s.Quality)}",
             VideoEncoder.Amf => $"-c:v h264_amf -quality quality -rc cqp -qp_i {s.Quality} -qp_p {s.Quality}",
             _ => throw new ArgumentOutOfRangeException(nameof(s.Encoder))
@@ -112,10 +120,13 @@ public sealed class FfmpegRecorder : IDisposable
             ? string.Create(System.Globalization.CultureInfo.InvariantCulture, $"-ss {s.StartSeconds:0.######} ")
             : "";
 
+        // The length goes explicitly: with an audio copied as is, -shortest alone lets it run to the end of the song.
+        string length = string.Create(System.Globalization.CultureInfo.InvariantCulture, $"-t {seconds:0.######}");
+
         string args =
             $"-y -f rawvideo -pix_fmt bgra -s {inputWidth}x{inputHeight} -framerate {s.Fps} -i pipe:0 " +
             $"{seek}-i \"{audioPath}\" -map 0:v:0 -map 1:a:0 " +
-            $"{scale}{vcodec} -pix_fmt yuv420p {acodec} {movflags}-shortest \"{outputPath}\"";
+            $"{scale}{vcodec} -pix_fmt yuv420p {acodec} {movflags}-shortest {length} \"{outputPath}\"";
 
         _process = new Process
         {
@@ -153,6 +164,12 @@ public sealed class FfmpegRecorder : IDisposable
         return _process.HasExited ? _process.ExitCode : -1;
     }
 
+    /// <summary>Stops FFmpeg at once, leaving the file unfinished. Also what unblocks a WriteFrame it no longer reads.</summary>
+    public void Kill()
+    {
+        try { if (_process is { HasExited: false }) _process.Kill(); } catch { }
+    }
+
     /// <summary>Last lines of FFmpeg's log, for useful error messages.</summary>
     public string TailLog(int lines)
     {
@@ -163,12 +180,8 @@ public sealed class FfmpegRecorder : IDisposable
 
     public void Dispose()
     {
+        Kill(); // before closing its input, which could wait for it
         try { _stdin?.Dispose(); } catch { }
-        try
-        {
-            if (_process is { HasExited: false }) _process.Kill();
-            _process?.Dispose();
-        }
-        catch { }
+        try { _process?.Dispose(); } catch { }
     }
 }

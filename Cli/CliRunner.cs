@@ -22,6 +22,7 @@ public sealed class CliRunner
     private readonly object _writing = new();
     private bool _json;
     private int _lastPercent = -1;
+    private readonly System.Diagnostics.Stopwatch _sinceProgress = System.Diagnostics.Stopwatch.StartNew();
 
     [DllImport("kernel32.dll", SetLastError = true)]
     private static extern bool AttachConsole(int processId);
@@ -29,18 +30,50 @@ public sealed class CliRunner
     [DllImport("kernel32.dll")]
     private static extern IntPtr GetStdHandle(int which);
 
+    [DllImport("kernel32.dll")]
+    private static extern bool SetStdHandle(int which, IntPtr handle);
+
+    [DllImport("kernel32.dll")]
+    private static extern int GetFileType(IntPtr handle);
+
+    [DllImport("kernel32.dll")]
+    private static extern bool SetHandleInformation(IntPtr handle, int mask, int flags);
+
+    [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true, EntryPoint = "CreateFileW")]
+    private static extern IntPtr CreateFile(string name, uint access, uint share, IntPtr security, uint disposition, uint flags, IntPtr template);
+
+    private const int StdInput = -10, StdOutput = -11, StdError = -12;
+    private const int FileTypeDisk = 1, FileTypePipe = 3;
+
+    private static bool IsRedirected(int which) => GetFileType(GetStdHandle(which)) is FileTypeDisk or FileTypePipe;
+
     /// <summary>
     /// WEVG is a windowed program, so it starts with no console. If the caller redirected the output
-    /// (Python, a pipe), that already works; if not, borrow the console it was launched from.
+    /// (Python, a pipe, a file), that already works; if not, borrow the console it was launched from. That also goes
+    /// for Start-Process -NoNewWindow, which hands over console handles that don't work until the console is ours.
     /// </summary>
     private static void OpenConsole()
     {
-        const int stdOutput = -11;
-        IntPtr handle = GetStdHandle(stdOutput);
-        if (handle == IntPtr.Zero || handle == new IntPtr(-1)) AttachConsole(AttachParentProcess);
-        var utf8 = new UTF8Encoding(encoderShouldEmitUTF8Identifier: false);
-        Console.SetOut(new StreamWriter(Console.OpenStandardOutput(), utf8) { AutoFlush = true });
-        Console.SetError(new StreamWriter(Console.OpenStandardError(), utf8) { AutoFlush = true });
+        bool ownOut = IsRedirected(StdOutput), ownError = IsRedirected(StdError);
+        if (!ownOut || !ownError) AttachConsole(AttachParentProcess); // it's also what makes Ctrl+C reach us
+        OpenOutput(StdOutput, ownOut, Console.OpenStandardOutput, Console.SetOut);
+        OpenOutput(StdError, ownError, Console.OpenStandardError, Console.SetError);
+
+        // Wallpaper Engine may stay open after us: with a copy of our output, whoever reads it would wait forever.
+        foreach (int which in new[] { StdInput, StdOutput, StdError }) SetHandleInformation(GetStdHandle(which), 1, 0);
+    }
+
+    private static void OpenOutput(int which, bool redirected, Func<Stream> open, Action<TextWriter> use)
+    {
+        if (redirected)
+        {
+            use(new StreamWriter(open(), new UTF8Encoding(encoderShouldEmitUTF8Identifier: false)) { AutoFlush = true });
+            return;
+        }
+        const uint readWrite = 0xC0000000, shared = 3, openExisting = 3;
+        IntPtr console = CreateFile("CONOUT$", readWrite, shared, IntPtr.Zero, openExisting, 0, IntPtr.Zero);
+        if (console == new IntPtr(-1)) return; // launched from somewhere with no console: nobody to talk to
+        SetStdHandle(which, console);          // from here on .NET writes to it, in the console's own encoding
     }
 
     public async Task<int> RunAsync(string[] args)
@@ -58,8 +91,13 @@ public sealed class CliRunner
         // Ctrl+C must go through the normal cleanup: it's what gives the user their audio device and wallpaper back.
         ConsoleCancelEventHandler onCancel = (_, e) => { e.Cancel = true; cts.Cancel(); };
         Console.CancelKeyPress += onCancel;
-        // A program that can't send Ctrl+C writes "cancel" to our input instead.
-        if (_json && Console.IsInputRedirected) ListenForCancel(cts);
+        // Closing the console or logging off: Windows gives a few seconds, enough to put the audio device back.
+        using var cleaned = new ManualResetEventSlim();
+        Action<PosixSignalContext> onClose = signal => { signal.Cancel = true; cts.Cancel(); cleaned.Wait(TimeSpan.FromSeconds(20)); };
+        using var hangUp = PosixSignalRegistration.Create(PosixSignal.SIGHUP, onClose);
+        using var terminate = PosixSignalRegistration.Create(PosixSignal.SIGTERM, onClose);
+        // A program that can't send Ctrl+C writes "cancel" to our input instead. And if it dies, its end of the pipe closes.
+        if (_json && GetFileType(GetStdHandle(StdInput)) == FileTypePipe) ListenForCancel(cts);
         try
         {
             var options = CliOptions.Parse(args);
@@ -87,6 +125,7 @@ public sealed class CliRunner
         finally
         {
             Console.CancelKeyPress -= onCancel;
+            cleaned.Set();
         }
     }
 
@@ -97,7 +136,8 @@ public sealed class CliRunner
             try
             {
                 while (Console.In.ReadLine() is string line)
-                    if (line.Trim() == "cancel") { cts.Cancel(); return; }
+                    if (line.Trim() == "cancel") break;
+                cts.Cancel();
             }
             catch { /* already closing */ }
         }) { IsBackground = true };
@@ -123,38 +163,40 @@ public sealed class CliRunner
             DurationSeconds = o.Duration,
             PlaybackDeviceId = o.Device == null ? null : FindDevice(o.Device),
             HideCaptureWindow = !o.ShowWindow,
-            CloseWindowWhenDone = !o.KeepWindow
+            CloseWindowWhenDone = !o.KeepWindow,
+            FinishOnCancel = false
         };
         using (var reader = new NAudio.Wave.AudioFileReader(audio))
             o.SecondsToRecord(reader.TotalTime.TotalSeconds);     // complains now, not with the wallpaper already open
 
         settings.Encoder = o.Encoder switch
         {
-            null => await FfmpegRecorder.DetectBestEncoderAsync(ffmpeg),
+            null => await FfmpegRecorder.DetectBestEncoderAsync(ffmpeg, ct),
             "nvenc" => VideoEncoder.Nvenc,
             "qsv" => VideoEncoder.Qsv,
             "amf" => VideoEncoder.Amf,
             _ => VideoEncoder.X264
         };
-        if (!await FfmpegRecorder.CanEncodeAsync(ffmpeg, settings.Encoder, o.Width, o.Height))
+        if (!await FfmpegRecorder.CanEncodeAsync(ffmpeg, settings.Encoder, o.Width, o.Height, ct))
         {
             Warn($"The {settings.Encoder} encoder doesn't work at {o.Width}x{o.Height}: using x264.");
             settings.Encoder = VideoEncoder.X264;
         }
 
         // Recorded under another name: a canceled or failed run never leaves a half video where a good one is expected.
-        string partial = Path.Combine(Path.GetDirectoryName(output)!, $"{Path.GetFileNameWithoutExtension(output)}.partial{Path.GetExtension(output)}");
+        string partial = PartialOf(output);
         var session = new RecordingSession();
         try
         {
             await session.RunAsync(install, wallpaper.ProjectJsonPath, audio, settings, ffmpeg, partial,
                 new Reporter<(double Fraction, string Status)>(p => Progress(p.Fraction, p.Status)), null, ct);
-            File.Move(partial, output, overwrite: true);
         }
-        finally
+        catch
         {
             try { File.Delete(partial); } catch { /* still in use: it stays, with its .partial name */ }
+            throw;
         }
+        Deliver(partial, output);
 
         if (session.Warning != null) Warn(session.Warning);
         Done(new
@@ -175,6 +217,7 @@ public sealed class CliRunner
     {
         string output = PrepareOutput(o);
         var (install, wallpaper) = FindWallpaper(o);
+        string partial = PartialOf(output);
         await new RecordingSession().CaptureScreenshotAsync(install, wallpaper.ProjectJsonPath,
             new ScreenshotSettings
             {
@@ -183,8 +226,22 @@ public sealed class CliRunner
                 HideCaptureWindow = !o.ShowWindow,
                 CloseWindowWhenDone = !o.KeepWindow
             },
-            output, new Reporter<string>(s => Progress(0, s)), ct);
+            partial, new Reporter<string>(s => Progress(0, s)), ct);
+        Deliver(partial, output);
         Done(new { @event = "done", output, wallpaper = wallpaper.Title }, $"Done: {output}");
+    }
+
+    private static string PartialOf(string output) =>
+        Path.Combine(Path.GetDirectoryName(output)!, $"{Path.GetFileNameWithoutExtension(output)}.partial{Path.GetExtension(output)}");
+
+    private static void Deliver(string partial, string output)
+    {
+        try { File.Move(partial, output, overwrite: true); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            // Usually the old one is open in a player. What was recorded is good, so it isn't thrown away.
+            throw new CliException(ExitCode.Failed, $"It's recorded, but {output} couldn't be replaced ({ex.Message}). The new one is at {partial}");
+        }
     }
 
     private Task ListAsync(CliOptions o)
@@ -234,7 +291,8 @@ public sealed class CliRunner
             info = same[0];
         }
 
-        if (!o.AllowWorkshop && CliOptions.IsFromWorkshop(RealPath(info.ProjectJsonPath)))
+        // Both paths count: a Workshop folder moved to another drive with a link is still the Workshop.
+        if (!o.AllowWorkshop && (CliOptions.IsFromWorkshop(info.ProjectJsonPath) || CliOptions.IsFromWorkshop(RealPath(info.ProjectJsonPath))))
             throw new CliException(ExitCode.WorkshopRefused,
                 $"\"{info.Title}\" was downloaded from the Workshop and belongs to its author. For private use, or with their permission, add --allow-workshop.");
         if (string.Equals(info.Type, "application", StringComparison.OrdinalIgnoreCase))
@@ -290,9 +348,11 @@ public sealed class CliRunner
         int percent = (int)(100 * fraction);
         lock (_writing)
         {
-            // Once per percent is plenty to follow it, and keeps a four-minute song from printing 240 lines.
-            if (percent == _lastPercent && percent > 0) return;
+            // Once per percent is plenty to follow it, and keeps a four-minute song from printing 240 lines. In a very
+            // long one, every 10 s, so whoever is listening knows it's still alive.
+            if (percent == _lastPercent && percent > 0 && percent < 100 && _sinceProgress.Elapsed < TimeSpan.FromSeconds(10)) return;
             _lastPercent = percent;
+            _sinceProgress.Restart();
         }
         Write(_json ? JsonSerializer.Serialize(new { @event = "progress", fraction = Math.Round(fraction, 4), status }, JsonOut) : $"{percent,3}%  {status}");
     }

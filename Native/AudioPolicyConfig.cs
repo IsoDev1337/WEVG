@@ -22,7 +22,7 @@ internal interface IPolicyConfig
     int SetShareMode(IntPtr deviceId, IntPtr mode);
     int GetPropertyValue(IntPtr deviceId, int storeType, IntPtr key, IntPtr value);
     int SetPropertyValue(IntPtr deviceId, int storeType, IntPtr key, IntPtr value);
-    int SetDefaultEndpoint([MarshalAs(UnmanagedType.LPWStr)] string deviceId, ERole role);
+    [PreserveSig] int SetDefaultEndpoint([MarshalAs(UnmanagedType.LPWStr)] string deviceId, ERole role);
     int SetEndpointVisibility(IntPtr deviceId, int visible);
 }
 

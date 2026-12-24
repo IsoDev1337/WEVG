@@ -79,6 +79,7 @@ public sealed class CliOptions
         --json             one JSON object per line, for other programs
 
         The song really plays, and it takes as long as it lasts: that's what the wallpaper listens to.
+        Only one recording at a time. With --json, closing WEVG's input cancels too: keep it open until it's done.
         WEVG is a windowed program, so PowerShell doesn't wait for it on its own:
           Start-Process WEVG.exe -Wait -NoNewWindow -ArgumentList 'list'
 
@@ -87,14 +88,14 @@ public sealed class CliOptions
         """;
 
     /// <summary>
-    /// True when the arguments ask for the command line and not for the window. A lone file is someone dropping it
-    /// on WEVG.exe, which has always opened the window.
+    /// True when the arguments ask for the command line and not for the window. Only files or folders is someone
+    /// dropping them on WEVG.exe, which has always opened the window.
     /// </summary>
     public static bool IsCli(IReadOnlyList<string> args) =>
-        args.Count > 1 || (args.Count == 1 && !File.Exists(args[0]));
+        args.Any(a => !Path.Exists(a));
 
     public static bool WantsHelp(IReadOnlyList<string> args) =>
-        args.Any(a => a is "--help" or "-h" or "-?" or "/?" or "help");
+        args.Any(a => a is "--help" or "-h") || (args.Count > 0 && args[0] is "help" or "-?" or "/?");
 
     public static CliOptions Parse(IReadOnlyList<string> args)
     {

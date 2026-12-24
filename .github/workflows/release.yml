@@ -21,6 +21,10 @@ jobs:
         with:
           dotnet-version: 8.0.x
 
+      - name: Tests
+        working-directory: tests
+        run: dotnet run
+
       - name: Publish (self-contained single file — no .NET install needed)
         run: dotnet publish -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:EnableCompressionInSingleFile=true -p:DebugType=None
 

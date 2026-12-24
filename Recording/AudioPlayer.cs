@@ -14,6 +14,9 @@ public sealed class AudioPlayer : IDisposable
     private readonly AudioFileReader _reader; // supports WAV and MP3
     private readonly WasapiOut _out;
 
+    /// <summary>Why the song stopped on its own (the device was unplugged, for example), or null.</summary>
+    public Exception? Failure { get; private set; }
+
     public TimeSpan Duration => _reader.TotalTime;
 
     public AudioPlayer(string path, string? deviceId = null)
@@ -35,6 +38,7 @@ public sealed class AudioPlayer : IDisposable
             ? new WasapiOut(device, AudioClientShareMode.Shared, true, 200)
             : new WasapiOut(AudioClientShareMode.Shared, 200);
         _out.Init(_reader);
+        _out.PlaybackStopped += (_, e) => Failure = e.Exception;
     }
 
     /// <summary>Moves playback to a point of the song. Call it before Play.</summary>
